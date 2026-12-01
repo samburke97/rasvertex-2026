@@ -1,8 +1,8 @@
 // app/api/reports/export-works-pdf/route.ts
 //
-// Renders the Works report to PDF from the same component the builder
-// previews (WorksDocument). Its rows are a fixed height, so it prints in one
-// pass. With destinations, the PDF is also attached to the SimPRO job the
+// Renders the Works report (the technicians' work list) to PDF from the
+// same component the builder previews (WorksDocument). Its rows are a fixed
+// height, so it prints in one pass. With destinations, the PDF is also attached to the SimPRO job the
 // work is under and/or its site; X-Saved-To-Job / X-Saved-To-Site say how
 // each went (as export-inspection-pdf).
 
@@ -50,16 +50,12 @@ async function buildPDF(report: WorksReportData): Promise<Buffer> {
   const { logo, fontCSS } = await loadAssets();
   const resolve = createImageResolver();
   const urls = new Set<string>();
-  report.before.forEach((b) => {
-    if (b.url) urls.add(b.url);
-    const a = report.items[b.id]?.after?.url;
-    if (a) urls.add(a);
-  });
+  report.before.forEach((b) => b.url && urls.add(b.url));
   const resolved = new Map<string, string>();
   await Promise.all([...urls].map(async (u) => resolved.set(u, await resolve(u, GRID_PHOTO_RESIZE))));
 
   const { renderToStaticMarkup } = await import("react-dom/server");
-  const title = `Works Report - ${report.job.site} - J${report.jobId}`.replace(/[<>&"]/g, "");
+  const title = `Work List - ${report.job.site} - J${report.jobId}`.replace(/[<>&"]/g, "");
   const body = renderToStaticMarkup(
     createElement(WorksDocument, { data: report, logo, photoUrl: (u: string) => resolved.get(u) ?? null }),
   );
