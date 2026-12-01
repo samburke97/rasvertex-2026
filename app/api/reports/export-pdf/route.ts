@@ -7,7 +7,7 @@ import { pdfDownloadResponse } from "@/lib/server/pdf-utils";
 import { buildOverviewPDF } from "@/lib/server/overviewPdf";
 import type { ConditionReportData } from "@/lib/reports/condition.types";
 
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 export async function POST(request: NextRequest) {
   let body: { filename?: string; report?: ConditionReportData; photoData?: Record<string, string> };

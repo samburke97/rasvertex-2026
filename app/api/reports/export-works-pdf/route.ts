@@ -18,7 +18,7 @@ import { pdfDownloadResponse, readPublicAsBase64, renderPDF } from "@/lib/server
 import { createImageResolver, GRID_PHOTO_RESIZE } from "@/lib/server/resolveReportImages";
 import { getSimproConfig, saveReportToDestinations } from "@/lib/server/simpro";
 
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 let _assets: Promise<{ logo: string; fontCSS: string }> | null = null;
 

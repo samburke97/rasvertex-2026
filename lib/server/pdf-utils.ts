@@ -219,6 +219,11 @@ async function getBrowser(): Promise<import("puppeteer-core").Browser> {
   }
 }
 
+// Long, photo-heavy reports (150+ pages) outrun Puppeteer's 30s defaults;
+// the export routes allow 300s in all.
+const LOAD_TIMEOUT = 120_000;
+const PRINT_TIMEOUT = 180_000;
+
 export interface RenderPDFOptions {
   // In CSS units (e.g. "64px") — reserves space for headerTemplate/
   // footerTemplate content. Reports that draw their own in-content
@@ -258,7 +263,7 @@ export async function renderPDF(
       }
     });
 
-    await page.setContent(htmlContent, { waitUntil: "load", timeout: 30000 });
+    await page.setContent(htmlContent, { waitUntil: "load", timeout: LOAD_TIMEOUT });
     await page.evaluate(() => document.fonts.ready);
     if (options?.prepareScript) await page.evaluate(options.prepareScript);
 
@@ -269,6 +274,8 @@ export async function renderPDF(
         ? { width: options.pageSize.width, height: options.pageSize.height }
         : { format: "A4" as const }),
       printBackground: true,
+      // A long report (150+ pages) can take over Puppeteer's 30s default.
+      timeout: PRINT_TIMEOUT,
       margin: {
         top: options?.margin?.top ?? 0,
         right: options?.margin?.right ?? 0,
@@ -294,7 +301,7 @@ export async function renderPNG(htmlContent: string, options: { width: number; s
   const page = await browser.newPage();
   try {
     await page.setViewport({ width: options.width, height: 800, deviceScaleFactor: options.scale ?? 2 });
-    await page.setContent(htmlContent, { waitUntil: "load", timeout: 30000 });
+    await page.setContent(htmlContent, { waitUntil: "load", timeout: LOAD_TIMEOUT });
     await page.evaluate(() => document.fonts.ready);
     const png = await page.screenshot({ type: "png", fullPage: true });
     return Buffer.from(png);
@@ -315,7 +322,7 @@ export async function evaluateHTML<T>(
   const page = await browser.newPage();
   try {
     if (viewport) await page.setViewport(viewport);
-    await page.setContent(htmlContent, { waitUntil: "load", timeout: 30000 });
+    await page.setContent(htmlContent, { waitUntil: "load", timeout: LOAD_TIMEOUT });
     await page.evaluate(() => document.fonts.ready);
     return (await page.evaluate(script)) as T;
   } finally {

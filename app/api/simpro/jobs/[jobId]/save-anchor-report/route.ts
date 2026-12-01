@@ -5,7 +5,7 @@ import { buildAnchorPDF } from "@/lib/server/anchorPdf";
 import { saveReportToDestinations, getSimproConfig } from "@/lib/server/simpro";
 import type { AnchorReportData } from "@/lib/reports/anchor.types";
 
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 export async function POST(
   request: NextRequest,

@@ -3,7 +3,7 @@ import { pdfDownloadResponse } from "@/lib/server/pdf-utils";
 import { buildAnchorPDF } from "@/lib/server/anchorPdf";
 import type { AnchorReportData } from "@/lib/reports/anchor.types";
 
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 export async function POST(request: NextRequest) {
   let body: { filename?: string; report?: AnchorReportData };

@@ -38,7 +38,7 @@ import {
 import { createImageResolver, GRID_PHOTO_RESIZE } from "@/lib/server/resolveReportImages";
 import { getSimproConfig, saveReportToDestinations } from "@/lib/server/simpro";
 
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 // The website photos in public/ are 3-5MB PNGs, far beyond the cards they
 // fill — print-size them once per server instance.

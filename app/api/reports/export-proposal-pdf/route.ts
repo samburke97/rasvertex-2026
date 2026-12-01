@@ -18,7 +18,7 @@ import { pdfDownloadResponse, readPublicAsBase64, renderPDF } from "@/lib/server
 import { createImageResolver, type ResizeTo } from "@/lib/server/resolveReportImages";
 import { getSimproConfig, saveQuoteAttachment, saveSiteAttachment } from "@/lib/server/simpro";
 
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 // Static assets in public/reports/proposal/v3 are already compressed to
 // print size, so they're inlined as-is (cached per server instance).
