@@ -26,6 +26,10 @@ const InspectionReportPage = dynamic(
   () => import("./inspection/InspectionReportPage"),
   { loading: () => <ReportLoading />, ssr: false },
 );
+const WorksReportPage = dynamic(
+  () => import("./works/WorksReportPage"),
+  { loading: () => <ReportLoading />, ssr: false },
+);
 const HoursBreakdownPage = dynamic(
   () => import("./hours-breakdown/HoursBreakdownPage"),
   { loading: () => <ReportLoading />, ssr: false },
@@ -54,6 +58,7 @@ function ReportLoading() {
 type ReportTypeId =
   | "job-overview"
   | "inspection"
+  | "works"
   | "anchor-inspection"
   | "hours-breakdown"
   | "week-schedule"
@@ -119,6 +124,32 @@ const REPORT_TYPES: ReportType[] = [
         <line x1="21" y1="21" x2="16" y2="16" />
         <line x1="11" y1="8" x2="11" y2="11" />
         <line x1="11" y1="14" x2="11.01" y2="14" />
+      </svg>
+    ),
+  },
+  {
+    id: "works",
+    label: "Works report",
+    description:
+      "For technicians: one issue from an inspection (e.g. every RS rust spot) as a work list, then before and after photos of each.",
+    available: true,
+    category: "inspection",
+    icon: (
+      <svg
+        width="24"
+        height="24"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <rect x="4" y="3" width="16" height="18" rx="2" />
+        <polyline points="8 9 9.5 10.5 12 8" />
+        <line x1="14" y1="9.5" x2="17" y2="9.5" />
+        <polyline points="8 15 9.5 16.5 12 14" />
+        <line x1="14" y1="15.5" x2="17" y2="15.5" />
       </svg>
     ),
   },
@@ -339,6 +370,9 @@ export default function ReportSelector() {
     return <HoursBreakdownPage onBack={() => setActive(null)} />;
   }
 
+  if (active === "works") {
+    return <WorksReportPage onBack={() => setActive(null)} />;
+  }
   if (active === "project-progress") {
     return <ProjectProgressPage onBack={() => setActive(null)} />;
   }

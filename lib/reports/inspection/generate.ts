@@ -299,6 +299,10 @@ export interface WorkItem {
 
 export interface InspectionModel {
   parsed: ParsedPhoto[];
+  /** Every photo's card as the Findings print it (number, chips, location
+   *  with its zone, title), by photo id — for reports made from this one
+   *  (the Works report), so "Photo 07" means the same photo in both. */
+  cards: Record<string, PhotoView>;
   /** Accepted labels with tokens that were ignored (likely typos). */
   warnings: { photo: InspectionPhoto; label: string; ignored: string[] }[];
   /** Site map image: the builder's choice, else a MAP/Aerial photo. */
@@ -856,6 +860,7 @@ export function buildModel(data: InspectionReportData): InspectionModel {
 
   return {
     parsed,
+    cards: Object.fromEntries(parsed.map((p) => [p.id, view(p, true, primary(p))])),
     warnings,
     mapPhotoId,
     mapSource: chosenMapId ? data.siteMap!.source : labelMapId ? "label" : null,
