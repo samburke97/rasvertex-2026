@@ -55,7 +55,8 @@ import {
   type ReportPhoto,
   type Zone,
 } from "@/lib/reports/anchor.types";
-import { filterPhotosByDateRange } from "@/lib/reports/photos";
+import { filterPhotosByDateRange, movedOrder } from "@/lib/reports/photos";
+import { PHOTO_TOOLS_CSS } from "@/components/reports/shared/builder/PhotoTools";
 import {
   formatReportDate,
   formatReportDateText,
@@ -638,6 +639,17 @@ export default function AnchorInspectionPage({
     [report, filteredPhotos],
   );
 
+  // Drag a photo onto another in the preview: it takes that photo's place,
+  // and the photos keep the order they're shown in.
+  const movePhoto = useCallback(
+    (from: string, to: string) => {
+      const shown = model.pages.flatMap((pg) => (pg.kind === "photos" ? pg.photos.map((p) => p.id) : []));
+      const at = movedOrder(shown, from, to);
+      if (at) setReport((r) => ({ ...r, photos: r.photos.map((p) => (at.has(p.id) ? { ...p, order: at.get(p.id) } : p)) }));
+    },
+    [model, setReport],
+  );
+
   // ── Cover photo: upload, zoom, drag to reposition ──────────────────────
   const [coverBusy, setCoverBusy] = useState(false);
   const handleUploadCover = useCallback(
@@ -785,6 +797,7 @@ export default function AnchorInspectionPage({
         {/* ── Preview: the report itself, scaled to the column ── */}
         <div ref={previewRef} className={styles.canvas} onClick={pagePanel.onDocClick}>
           <AnchorStyles />
+          <style dangerouslySetInnerHTML={{ __html: PHOTO_TOOLS_CSS }} />
           <div style={{ zoom }}>
             <AnchorDocument
               model={model}
@@ -794,6 +807,7 @@ export default function AnchorInspectionPage({
               onPhotoRename={renamePhoto}
               onPhotoRemove={removePhoto}
               onPhotoAdjust={photoAdjust.adjust}
+              onPhotoMove={movePhoto}
             />
           </div>
         </div>

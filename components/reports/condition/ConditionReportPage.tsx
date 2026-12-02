@@ -57,6 +57,8 @@ import PageRail from "@/components/reports/shared/builder/PageRail";
 import PanelResizer, { usePanelWidth } from "@/components/reports/shared/builder/PanelResizer";
 import { usePhotoAdjust } from "@/components/reports/shared/builder/CropModal";
 import JobStart from "@/components/reports/shared/builder/JobStart";
+import { PHOTO_TOOLS_CSS } from "@/components/reports/shared/builder/PhotoTools";
+import { movedOrder } from "@/lib/reports/photos";
 import ProjectSections, { sectionOn, setSection, type ProjectSection } from "./ProjectSections";
 import { warrantyGaps } from "@/lib/reports/warranty";
 
@@ -760,6 +762,31 @@ export default function ConditionReportPage({
   const [hoursOpen, setHoursOpen] = useState(false);
 
   // ── Photo sections: picking photos on the page ───────────────────────────
+  // Drag a photo onto another in the preview: it takes that photo's place —
+  // in a section (joining it, if it wasn't in one), or among the other
+  // photos, which then keep the order they're shown in.
+  const movePhoto = useCallback(
+    (from: string, to: string) => {
+      const shown = model.pages.flatMap((pg) => (pg.kind === "photos" ? pg.days.flatMap((d) => d.rows.flat().map((p) => p.id)) : []));
+      setReport((r) => {
+        const secs = r.photoSections ?? [];
+        const target = secs.find((sec) => sec.photoIds.includes(to));
+        const out = secs.map((sec) => (sec === target ? sec : { ...sec, photoIds: sec.photoIds.filter((x) => x !== from) }));
+        if (target) {
+          const ids = target.photoIds.includes(from) ? target.photoIds : [from, ...target.photoIds];
+          const at = movedOrder(ids, from, to);
+          if (!at) return r;
+          return { ...r, photoSections: out.map((sec) => (sec === target ? { ...sec, photoIds: [...ids].sort((a, b) => at.get(a)! - at.get(b)!) } : sec)) };
+        }
+        const inSec = new Set(secs.flatMap((sec) => sec.photoIds));
+        const rest = shown.filter((id) => id === from || !inSec.has(id));
+        const at = movedOrder(rest, from, to);
+        if (!at) return r;
+        return { ...r, photoSections: out, photos: r.photos.map((p) => (at.has(p.id) ? { ...p, order: at.get(p.id) } : p)) };
+      });
+    },
+    [model, setReport],
+  );
   const picking = (report.photoSections ?? []).find((s) => s.id === pickingSection) ?? null;
   // A photo is in one section at most: adding it here takes it off another.
   const togglePick = (id: string) =>
@@ -912,6 +939,7 @@ export default function ConditionReportPage({
         {/* ── Preview: the report itself, scaled to the column ── */}
         <div ref={previewRef} className={styles.canvas} onClick={pagePanel.onDocClick}>
           <OverviewStyles />
+          <style dangerouslySetInnerHTML={{ __html: PHOTO_TOOLS_CSS }} />
           <div style={{ zoom }}>
             <OverviewDocument
               model={model}
@@ -921,6 +949,7 @@ export default function ConditionReportPage({
               onPhotoRename={renamePhoto}
               onPhotoRemove={removePhoto}
               onPhotoAdjust={photoAdjust.adjust}
+              onPhotoMove={movePhoto}
               photoPick={pickProps}
             />
           </div>

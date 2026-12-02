@@ -25,6 +25,7 @@ import {
 } from "@/lib/reports/overview.layout";
 import { photoPosStyle } from "@/lib/reports/photos";
 import { sanitizeNotesHtml } from "@/lib/reports/richText";
+import { dragProps } from "@/components/reports/shared/builder/PhotoTools";
 
 export interface OverviewAssets {
   /** Logo plus the closing page's service and client images. */
@@ -39,6 +40,8 @@ interface Ctx {
   onPhotoRemove?: (id: string) => void;
   /** Preview only: click a photo to adjust it in its frame. */
   onPhotoAdjust?: (id: string, frame: HTMLElement) => void;
+  /** Builder only: drag a photo onto another to move it there. */
+  onPhotoMove?: (from: string, to: string) => void;
   /** Builder only: picking photos for a section; a click adds or removes. */
   photoPick?: PhotoPick;
 }
@@ -572,7 +575,11 @@ function PhotosPage({ ctx, page }: { ctx: Ctx; page: Extract<Page, { kind: "phot
           {d.note && <p className="jo-day-note">{d.note}</p>}
           <div className={`jo-grid${pick ? " jo-pick" : ""}`} style={{ gridTemplateColumns: `repeat(${model.grid.cols},minmax(0,1fr))` }}>
             {d.rows.flat().map((p) => (
-              <div key={p.id} style={{ minWidth: 0 }}>
+              <div
+                key={p.id}
+                style={{ minWidth: 0 }}
+                {...(ctx.onPhotoMove && !pick ? { className: "pt-card", ...dragProps(p.id, ctx.onPhotoMove) } : {})}
+              >
                 <div
                   className={`ar-photo${pick?.selected.includes(p.id) ? " is-picked" : ""}`}
                   onClickCapture={
@@ -709,12 +716,14 @@ interface DocProps {
   onPhotoRemove?: (id: string) => void;
   /** Preview only: click a photo to adjust it in its frame. */
   onPhotoAdjust?: (id: string, frame: HTMLElement) => void;
+  /** Builder only: drag a photo onto another to move it there. */
+  onPhotoMove?: (from: string, to: string) => void;
   /** Builder only: picking photos for a section; a click adds or removes. */
   photoPick?: PhotoPick;
 }
 
-export default function OverviewDocument({ model, assets, screen, onCoverPointerDown, onPhotoRename, onPhotoRemove, onPhotoAdjust, photoPick }: DocProps) {
-  const ctx: Ctx = { model, assets, onCoverPointerDown, onPhotoRename, onPhotoRemove, onPhotoAdjust, photoPick };
+export default function OverviewDocument({ model, assets, screen, onCoverPointerDown, onPhotoRename, onPhotoRemove, onPhotoAdjust, onPhotoMove, photoPick }: DocProps) {
+  const ctx: Ctx = { model, assets, onCoverPointerDown, onPhotoRename, onPhotoRemove, onPhotoAdjust, onPhotoMove, photoPick };
   const endHref = quoteHref(model.reportType || "Job overview", model.facts.find((f) => f.k === "Project")?.v ?? "", model.site);
   return (
     <div className={`ar jo${screen ? " ar--screen" : ""}`}>

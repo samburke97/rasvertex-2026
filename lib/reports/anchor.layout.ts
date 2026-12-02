@@ -27,7 +27,7 @@ import {
   type Pastel,
   type ReportPhoto,
 } from "./anchor.types";
-import { filterPhotosByDateRange } from "./photos";
+import { arrangePhotos, filterPhotosByDateRange } from "./photos";
 import { parseReportDate } from "./format-report-date";
 import { notesIsEmpty, notesLineCount, sanitizeNotesHtml } from "./richText";
 
@@ -443,7 +443,8 @@ export function buildAnchorModel(
   if (ps?.enabled && report.photos?.length) {
     // Photos taken off the report stay in its library but not on the pages.
     const onPage = report.photos.filter((p) => !p.off);
-    const photos = ps.filterByDate ? filterPhotosByDateRange(onPage, ps.dateFrom, ps.dateTo) : onPage;
+    // Same titles together ("Tape Before", "Tape Before 2"), then as dragged.
+    const photos = arrangePhotos(ps.filterByDate ? filterPhotosByDateRange(onPage, ps.dateFrom, ps.dateTo) : onPage, (p) => p.name);
     for (let k = 0; k < photos.length; k += PHOTOS_PER_PAGE) {
       pages.push({
         kind: "photos",

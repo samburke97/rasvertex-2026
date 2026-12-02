@@ -33,7 +33,7 @@ import {
 } from "./condition.types";
 import { CLOSER_GAP, CLOSER_H, dotDate, pad } from "./anchor.layout";
 import { escapeText, notesIsEmpty, notesLineCount, sanitizeNotesHtml } from "./richText";
-import type { PhotoPos } from "./photos";
+import { arrangePhotos, type PhotoPos } from "./photos";
 import { htmlItems } from "./richText";
 import { planRows, PLAN_INTRO, type PlanItem } from "./maintenancePlan";
 import { KIND, normWarranties, shortDate, supplierName, WARRANTY_KINDS, type WarrantyInfo, type WarrantyKind, type WarrantyScheduleRow } from "./warranty";
@@ -497,7 +497,9 @@ export function buildOverviewModel(report: ConditionReportData, coverFallback: s
       used = SEC_LABEL;
     };
     for (const { label, note, list, picked } of ordered) {
-      const sorted = picked ? list : [...list].sort((a, b) => naturalSort(a.name, b.name));
+      // A section keeps the order its photos were picked (and dragged) in;
+      // the rest go by name, same titles together, then as dragged.
+      const sorted = picked ? list : arrangePhotos([...list].sort((a, b) => naturalSort(a.name, b.name)), (p) => p.name);
       const rows: OverviewPhoto[][] = [];
       for (let i = 0; i < sorted.length; i += grid.cols) {
         rows.push(sorted.slice(i, i + grid.cols).map((p) => ({ id: p.id, name: p.name, url: p.url, pos: p.pos })));

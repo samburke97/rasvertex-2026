@@ -22,6 +22,9 @@ export interface ReportPhoto {
   uploaded?: boolean;
   /** The SimPRO attachment folder it's in ("Progress Photos"). */
   folder?: string | null;
+  /** Its place, once photos have been dragged into order in the builder.
+   *  Unset = after the ordered ones, grouped by title (arrangePhotos). */
+  order?: number;
 }
 
 /** How a photo sits in its frame: focal point (0–100 %) and zoom (1 = just
@@ -113,6 +116,49 @@ export function naturalSort(a: string, b: string): number {
 
 export function stripExt(name: string): string {
   return name.replace(/\.[^/.]+$/, "");
+}
+
+/** A photo's title without its number: "Tape Before 2.jpg" → "tape before"
+ *  and 2; "Tape Before" is 1. */
+export function titleParts(name: string): { key: string; n: number } {
+  const base = stripExt(name).trim();
+  const m = /^(.*?)[\s_\-#(]*(\d+)\)?$/.exec(base);
+  if (m && m[1].trim()) return { key: m[1].trim().toLowerCase(), n: parseInt(m[2], 10) };
+  return { key: base.toLowerCase(), n: 1 };
+}
+
+/** Photos of the same title together ("Tape Before", "Tape Before 2", …),
+ *  each title where its first photo was, numbered ones in number order. */
+export function groupByTitle<T>(list: T[], nameOf: (x: T) => string): T[] {
+  const first = new Map<string, number>();
+  const parts = list.map((x, i) => {
+    const t = titleParts(nameOf(x));
+    if (!first.has(t.key)) first.set(t.key, i);
+    return { x, i, ...t };
+  });
+  return parts
+    .sort((a, b) => first.get(a.key)! - first.get(b.key)! || a.n - b.n || a.i - b.i)
+    .map((p) => p.x);
+}
+
+/** A report's photos in order: the ones dragged into place first, as placed,
+ *  then the rest grouped by title. */
+export function arrangePhotos<T extends { order?: number }>(list: T[], nameOf: (x: T) => string): T[] {
+  return groupByTitle(list, nameOf)
+    .map((x, i) => ({ x, i }))
+    .sort((a, b) => (a.x.order ?? 1e9) - (b.x.order ?? 1e9) || a.i - b.i)
+    .map((p) => p.x);
+}
+
+/** After dragging `from` onto `to` in `ids` (the order shown): each photo's
+ *  new place. */
+export function movedOrder(ids: string[], from: string, to: string): Map<string, number> | null {
+  const a = ids.indexOf(from);
+  const b = ids.indexOf(to);
+  if (a < 0 || b < 0 || a === b) return null;
+  const next = [...ids];
+  next.splice(b, 0, next.splice(a, 1)[0]);
+  return new Map(next.map((id, i) => [id, i]));
 }
 
 function getDayKey(iso: string | null | undefined): string {

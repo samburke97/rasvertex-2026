@@ -20,6 +20,7 @@ import type {
 } from "@/lib/reports/anchor.layout";
 import { pad } from "@/lib/reports/anchor.layout";
 import { photoPosStyle } from "@/lib/reports/photos";
+import { dragProps } from "@/components/reports/shared/builder/PhotoTools";
 
 export interface AnchorAssets {
   images: Record<AnchorImageKey, string>;
@@ -35,6 +36,8 @@ interface Ctx {
   onPhotoRemove?: (id: string) => void;
   /** Preview only: click a photo to adjust it in its frame. */
   onPhotoAdjust?: (id: string, frame: HTMLElement) => void;
+  /** Preview only: drag a photo onto another to move it there. */
+  onPhotoMove?: (from: string, to: string) => void;
 }
 
 // ── Stylesheet (scoped under .ar) ────────────────────────────────────────────
@@ -570,7 +573,7 @@ function PhotosPage({
       <SecLabel text="Photos" />
       <div className="ar-photos">
         {page.photos.map((p) => (
-          <div key={p.id} style={{ minWidth: 0 }}>
+          <div key={p.id} style={{ minWidth: 0 }} {...(ctx.onPhotoMove ? { className: "pt-card", ...dragProps(p.id, ctx.onPhotoMove) } : {})}>
             <div className="ar-photo">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
@@ -1095,6 +1098,8 @@ interface DocProps {
   onPhotoRemove?: (id: string) => void;
   /** Preview only: click a photo to adjust it in its frame. */
   onPhotoAdjust?: (id: string, frame: HTMLElement) => void;
+  /** Preview only: drag a photo onto another to move it there. */
+  onPhotoMove?: (from: string, to: string) => void;
 }
 
 export default function AnchorDocument({
@@ -1105,6 +1110,7 @@ export default function AnchorDocument({
   onPhotoRename,
   onPhotoRemove,
   onPhotoAdjust,
+  onPhotoMove,
 }: DocProps) {
   const ctx: Ctx = {
     model,
@@ -1113,6 +1119,7 @@ export default function AnchorDocument({
     onPhotoRename,
     onPhotoRemove,
     onPhotoAdjust,
+    onPhotoMove,
   };
   return (
     <div className={`ar${screen ? " ar--screen" : ""}`}>

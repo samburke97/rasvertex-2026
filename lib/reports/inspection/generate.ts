@@ -46,7 +46,7 @@ import {
   sectionHidden,
 } from "./types";
 import { labelPoint, zoneShape, type Shape } from "./shapes";
-import type { PhotoPos } from "@/lib/reports/photos";
+import { titleParts, type PhotoPos } from "@/lib/reports/photos";
 
 export const PAGE_W = 1280;
 export const PAGE_H = 1810;
@@ -390,9 +390,26 @@ export function buildModel(data: InspectionReportData): InspectionModel {
   const chosenMapId = choiceId(data, data.siteMap, SITE_MAP_ID);
   if (chosenMapId) mapPhotoId = chosenMapId;
 
+  // Same titles together ("Tape Before", "Tape Before 2"): each title where
+  // its first upload was, numbered ones in number order. Untitled photos
+  // keep their upload order.
+  const firstOf = new Map<string, number>();
+  const titled = new Map<ParsedPhoto, { at: number; n: number }>();
+  for (const p of [...parsed].sort((a, b) => a.ord - b.ord)) {
+    const name = p.title || p.note;
+    if (!name) continue;
+    const t = titleParts(name);
+    if (!firstOf.has(t.key)) firstOf.set(t.key, p.ord);
+    titled.set(p, { at: firstOf.get(t.key)!, n: t.n });
+  }
+  const byTitle = (a: ParsedPhoto, b: ParsedPhoto) => {
+    const x = titled.get(a) ?? { at: a.ord, n: 0 };
+    const y = titled.get(b) ?? { at: b.ord, n: 0 };
+    return x.at - y.at || x.n - y.n;
+  };
   const sortLU = (a: ParsedPhoto, b: ParsedPhoto) =>
     (a.order ?? 1e6) - (b.order ?? 1e6) ||
-    levelOrd(a.level) - levelOrd(b.level) || unitOrd(a.unit, TAGS) - unitOrd(b.unit, TAGS) || a.ord - b.ord;
+    levelOrd(a.level) - levelOrd(b.level) || unitOrd(a.unit, TAGS) - unitOrd(b.unit, TAGS) || byTitle(a, b) || a.ord - b.ord;
   const levelsTxt = (ps: ParsedPhoto[]) => {
     const lv = [...new Set(ps.map((p) => p.level).filter(Boolean))].sort((a, b) => levelOrd(a) - levelOrd(b));
     if (!lv.length) return "";
