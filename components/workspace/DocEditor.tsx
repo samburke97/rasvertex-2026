@@ -25,6 +25,9 @@ import Placeholder from "@tiptap/extension-placeholder";
 import TaskList from "@tiptap/extension-task-list";
 import TaskItem from "@tiptap/extension-task-item";
 import type { Editor, Range } from "@tiptap/core";
+import { Plugin } from "@tiptap/pm/state";
+import { Decoration, DecorationSet } from "@tiptap/pm/view";
+import { isHeadingLine } from "@/lib/reports/richText";
 import styles from "./DocEditor.module.css";
 
 interface DocEditorProps {
@@ -32,10 +35,37 @@ interface DocEditorProps {
   onChange: (html: string) => void;
   /** "doc" (default): every block type. "prose": paragraphs, bullet and
    *  numbered lists, bold, italic — no headings, quotes or other styles.
-   *  "list": one item per line, bold and italic only (no "/" menu). */
+   *  "list": as "prose", for one-item-per-line fields: heading lines show
+   *  bold, as the page prints them. */
   variant?: "doc" | "prose" | "list";
   placeholder?: string;
 }
+
+/** "list" boxes: a line that prints as a heading (isHeadingLine) shows as
+ *  one here too — bold, no bullet — so the box reads like the page. */
+const ListHeadings = Extension.create({
+  name: "listHeadings",
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        props: {
+          decorations(state) {
+            const out: Decoration[] = [];
+            state.doc.forEach((node, pos) => {
+              if (node.type.name !== "paragraph" || !node.textContent.trim()) return;
+              let allBold = true;
+              node.forEach((ch) => {
+                if (ch.isText && ch.text?.trim() && !ch.marks.some((m) => m.type.name === "bold")) allBold = false;
+              });
+              if (isHeadingLine(node.textContent, allBold)) out.push(Decoration.node(pos, pos + node.nodeSize, { class: "is-head" }));
+            });
+            return DecorationSet.create(state.doc, out);
+          },
+        },
+      }),
+    ];
+  },
+});
 
 const PROSE_COMMANDS = new Set(["Text", "Bullet list", "Numbered list"]);
 
@@ -292,12 +322,13 @@ export default function DocEditor({ value, onChange, variant = "doc", placeholde
     // Restricted: no headings, quotes, code, strike or rules — so the text
     // can't step outside the document's type scale.
     const plain = { heading: false, blockquote: false, codeBlock: false, code: false, horizontalRule: false, strike: false } as const;
-    if (variant === "list")
-      return [StarterKit.configure({ ...plain, bulletList: false, orderedList: false, listItem: false }), ph];
+    // "list" is the same editor (lines as typed, "/" for a list), with
+    // heading lines shown as the page prints them.
     return [
       StarterKit.configure(plain),
       ph,
       SlashCommand.configure({ items: COMMAND_ITEMS.filter((c) => PROSE_COMMANDS.has(c.title)) }),
+      ...(variant === "list" ? [ListHeadings] : []),
     ];
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

@@ -523,14 +523,19 @@ function Fields({ ctx, id }: { ctx: BuilderCtx; id: PageId }) {
         </>
       );
     }
-    case "scope":
+    case "scope": {
+      const scopeInfo = (t: typeof ctx.p.trade) =>
+        TRADES[t].scope.stacked
+          ? "One item per line; “/” for a list. Bold lines, short lines ending in a colon and lines in capitals print as headings. A long list carries on to the next page by itself."
+          : "One item per line; “/” for a list. A long list carries on to the next page by itself.";
       return (
         <>
           <Rich ctx={ctx} label="Intro" path={["scope", "intro"]} />
-          <Rich ctx={ctx} label="Included" path={["scope", "inc"]} list info="One item per line. A long list carries on to the next page by itself." />
-          <Rich ctx={ctx} label="Not included" path={["scope", "exc"]} list info="One item per line. A long list carries on to the next page by itself." />
+          <Rich ctx={ctx} label={TRADES[ctx.p.trade].scope.inc} path={["scope", "inc"]} list info={scopeInfo(ctx.p.trade)} />
+          <Rich ctx={ctx} label={TRADES[ctx.p.trade].scope.exc} path={["scope", "exc"]} list info={scopeInfo(ctx.p.trade)} />
         </>
       );
+    }
     case "findings":
       return <FindingsPanel ctx={ctx} />;
     case "flagged":

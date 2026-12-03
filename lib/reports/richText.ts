@@ -111,3 +111,15 @@ export function richFromSimpro(raw: string | null | undefined): string {
   flush();
   return sanitizeNotesHtml(out.join(""));
 }
+
+/** A line that reads as a heading in a one-per-line list (a scope, its
+ *  terms): bold throughout, a short line ending in a colon ("Utilities:"),
+ *  or in capitals ("METHODOLOGY"). The builder's list boxes and the printed
+ *  pages both go by this. */
+export function isHeadingLine(text: string, allBold: boolean): boolean {
+  const t = text.trim();
+  if (!t || t.length > 70) return false;
+  if (allBold) return true;
+  if (t.endsWith(":") && t.split(/\s+/).length <= 6) return true;
+  return t === t.toUpperCase() && /[A-Z]{3}/.test(t);
+}

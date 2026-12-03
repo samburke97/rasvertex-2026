@@ -48,6 +48,9 @@ export interface TradeDef {
   coatsLabel: string;
   /** T&C clauses replaced for this trade, by heading. */
   terms: Record<string, { k: string; v: string }>;
+  /** The Scope page's two lists: side by side with + and ×, or stacked as
+   *  a written scope then its terms. */
+  scope: { stacked: boolean; inc: string; exc: string };
 }
 
 export const TRADES: Record<Trade, TradeDef> = {
@@ -81,6 +84,7 @@ export const TRADES: Record<Trade, TradeDef> = {
     hoursLabel: "Painting hours",
     specTitle: "Paint specification",
     coatsLabel: "Coats",
+    scope: { stacked: false, inc: "Included", exc: "Not included" },
     terms: {},
   },
   waterproofing: {
@@ -112,6 +116,7 @@ export const TRADES: Record<Trade, TradeDef> = {
     hoursLabel: "Repair hours",
     specTitle: "Membrane specification",
     coatsLabel: "Application",
+    scope: { stacked: true, inc: "Scope of works", exc: "Terms and conditions" },
     terms: {
       Warranty: {
         k: "Warranty",

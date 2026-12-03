@@ -7,6 +7,18 @@ import { SESSION_COOKIE, signSession, loginCookieOptions } from "@/lib/auth/sess
 
 export const runtime = "nodejs";
 
+/** A database that's been idle can drop the first request as it wakes:
+ *  try once more before telling anyone sign-in is down. */
+async function retry<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (err) {
+    console.warn("[Login] retrying:", err);
+    await new Promise((r) => setTimeout(r, 700));
+    return fn();
+  }
+}
+
 export async function POST(req: NextRequest) {
   let email = "";
   let password = "";
@@ -24,13 +36,13 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    if (await isLocked(email)) {
+    if (await retry(() => isLocked(email))) {
       return NextResponse.json(
         { error: `Too many wrong passwords. Try again in ${LOCK_MINUTES} minutes.` },
         { status: 429 },
       );
     }
-    const user = await verifyLogin(email, password);
+    const user = await retry(() => verifyLogin(email, password));
     if (!user) {
       return NextResponse.json({ error: "That email and password don't match." }, { status: 401 });
     }

@@ -63,7 +63,7 @@ export function Rich({
       <Label
         text={label}
         info={
-          info ?? (list ? "One item per line — press Enter for the next. Select text to make it bold or italic." : "Type “/” for a bullet or numbered list. Select text to make it bold or italic.")
+          info ?? (list ? "One item per line — press Enter for the next. Type “/” for a bullet or numbered list. Select text to make it bold or italic." : "Type “/” for a bullet or numbered list. Select text to make it bold or italic.")
         }
       />
       <RichBox value={value} list={list} placeholder={ph} onChange={(html) => ctx.set(path, html)} />

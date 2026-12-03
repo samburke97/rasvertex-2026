@@ -50,3 +50,9 @@
 }
 .button:hover:not(:disabled) { background: var(--btn-primary-hover); }
 .button:disabled { opacity: 0.6; cursor: default; }
+
+/* Password with its show / hide eye inside the field. */
+.pwWrap { position: relative; display: block; }
+.pwInput { width: 100%; box-sizing: border-box; padding-right: 44px; }
+.eye { position: absolute; top: 50%; right: 6px; transform: translateY(-50%); width: 34px; height: 34px; border: 0; border-radius: 8px; background: none; color: var(--ink-62, rgba(23, 23, 26, 0.62)); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.eye:hover { color: var(--ink, #17171a); background: rgba(23, 23, 26, 0.05); }

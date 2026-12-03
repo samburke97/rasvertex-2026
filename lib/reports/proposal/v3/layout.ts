@@ -13,6 +13,8 @@
 
 import { BAND_ORDER, CODES, bandOf, codeRank, codesOf, zoneOf, type Band, type Finding, type PageId, type Proposal, type RunStage } from "./types";
 import { methodSteps } from "./methods";
+import { tradeOf } from "./trades";
+import { isHeadingLine } from "../../richText";
 import { richHtml, richItems, richText } from "./rich";
 
 /** Item HTML → its text, for estimating. */
@@ -127,7 +129,7 @@ export type SheetData =
   /** A page of text and fixed blocks, split over sheets like a word
    *  processor (see flow): the blocks on this sheet, text cut at paragraphs. */
   | { kind: "flow"; parts: FlowPart[]; last: boolean }
-  | { kind: "scope"; inc: string[]; exc: string[] }
+  | { kind: "scope"; inc: string[]; exc: string[]; /** Stacked: the list began on an earlier sheet. */ more?: { inc: boolean; exc: boolean }; /** Stacked: the terms on this sheet. */ terms?: TermBlock[] }
   | { kind: "findings"; items: { f: Finding; i: number; textH: number }[] }
   | { kind: "findingsGrouped"; blocks: GroupBlock[] }
   | { kind: "flagged"; groups: GroupSlice<Proposal["d"]["flagged"]["rows"][number]>[] }
@@ -238,10 +240,162 @@ const cap = (head: number) => BOTTOM - TOP - head;
 const sheetsOf = (id: PageId, parts: SheetData[]): Sheet[] =>
   parts.map((data, part) => ({ key: part ? `${id}:${part}` : id, id, part, data }));
 
+/** A heading line in a stacked scope: bold on its own, a short line ending
+ *  in a colon ("Services Isolation:"), or in capitals ("METHODOLOGY"). */
+export function scopeHeading(html: string): boolean {
+  return isHeadingLine(plain(html), /^\s*<(b|strong)>[\s\S]*<\/\1>\s*$/i.test(html.trim()));
+}
+
+/** The stacked scope's items: a first line that only repeats the list's
+ *  title ("TERMS AND CONDITIONS") is dropped. */
+export function scopeItems(html: string, title: string): string[] {
+  const items = richItems(html);
+  const same = (t: string) => plain(t).trim().replace(/:$/, "").toLowerCase() === title.toLowerCase();
+  return items.length && same(items[0]) ? items.slice(1) : items;
+}
+
+// Stacked scope geometry (doc/ProposalPages.tsx draws to these).
+export const STACK = { gap: 48, headTop: 28, headFirst: 12, headBottom: 10, headLine: 32, itemPad: 12, itemLine: 30, bullet: 24 };
+
+/** A row of the stacked terms: a heading with the lines under it. A
+ *  heading straight above another starts a group ("Site Requirements and
+ *  Prerequisites"); the "Services Isolation:" style headings after it sit
+ *  inside the group until the next plain heading. */
+export interface TermRow {
+  k: string;
+  v: string[];
+  /** 0: a clause or a group's heading; 1: inside a group. */
+  level: 0 | 1;
+  group?: boolean;
+}
+
+const colonHead = (t: string) => plain(t).trim().endsWith(":");
+
+export function termRows(items: string[]): TermRow[] {
+  const out: TermRow[] = [];
+  let inGroup = false;
+  items.forEach((t, i) => {
+    if (!scopeHeading(t)) {
+      if (out.length) out[out.length - 1].v.push(t);
+      else out.push({ k: "", v: [t], level: 0 });
+      return;
+    }
+    const next = items[i + 1];
+    if (next && scopeHeading(next) && !colonHead(t)) {
+      inGroup = true;
+      out.push({ k: t, v: [], level: 0, group: true });
+      return;
+    }
+    if (!colonHead(t)) inGroup = false;
+    out.push({ k: t, v: [], level: inGroup ? 1 : 0 });
+  });
+  return out;
+}
+
+/** The terms laid out: a section heading across the page, or a row of two
+ *  clauses side by side (a section's clauses pair among themselves). */
+export type TermBlock = { group: string } | { pair: TermRow[]; /** The first row after a section ends: a rule above it. */ after?: boolean };
+
+export function termBlocks(rows: TermRow[]): TermBlock[] {
+  const out: TermBlock[] = [];
+  let open: TermRow[] | null = null;
+  for (const r of rows) {
+    if (r.group) {
+      out.push({ group: r.k });
+      open = null;
+    } else if (open && open.length < 2 && open[0].level === r.level) {
+      open.push(r);
+    } else {
+      const last = out[out.length - 1];
+      const after = r.level === 0 && !!last && "pair" in last && last.pair[0].level === 1;
+      open = [r];
+      out.push(after ? { pair: open, after } : { pair: open });
+    }
+  }
+  return out;
+}
+
+// Stacked terms geometry (doc/ProposalPages.tsx draws to these): two
+// clauses a row, each heading over its wording; a section heading as the
+// scope's.
+export const TERM_ROWS = { px: 17, line: 26, colGap: 64, headGap: 4, para: 6, gap: 26, groupTop: 18, groupLine: 32, groupBottom: 14 };
+const TERM_COL_W = (CONTENT_W - TERM_ROWS.colGap) / 2;
+
+function clauseH(r: TermRow): number {
+  const head = r.k ? textLines(plain(r.k), TERM_ROWS.px, TERM_COL_W, 700) * TERM_ROWS.line + TERM_ROWS.headGap : 0;
+  return head + r.v.reduce((t, v, i) => t + (i ? TERM_ROWS.para : 0) + textLines(plain(v), TERM_ROWS.px, TERM_COL_W) * TERM_ROWS.line, 0);
+}
+
+function termRowH(b: TermBlock): number {
+  if ("group" in b) return TERM_ROWS.groupTop + textLines(plain(b.group), 22, CONTENT_W, 700) * TERM_ROWS.groupLine + TERM_ROWS.groupBottom;
+  return Math.max(...b.pair.map(clauseH)) + TERM_ROWS.gap + (b.after ? TERM_ROWS.gap + 1 : 0);
+}
+
+/** Waterproofing: the scope of works, full width and carrying on from page
+ *  to page, then its terms: one column, each heading over its wording,
+ *  grouped under section headings; under the scope when they all fit. */
+function stackedScope(p: Proposal): SheetData[] {
+  const T = tradeOf(p.trade).scope;
+  const w = CONTENT_W - STACK.bullet;
+  const items = scopeItems(p.d.scope.inc, T.inc);
+  type S = { inc: string[]; exc: string[]; terms: TermBlock[] };
+  const sheets: S[] = [{ inc: [], exc: [], terms: [] }];
+  let room = cap(firstHead(p.d.scope.intro));
+  items.forEach((t, i) => {
+    const isHead = scopeHeading(t);
+    const cost = (sheet: S) => {
+      const fresh = !sheet.inc.length;
+      const own = isHead
+        ? (fresh ? STACK.headFirst : STACK.headTop) + textLines(plain(t), 22, CONTENT_W, 700) * STACK.headLine + STACK.headBottom
+        : STACK.itemPad + textLines(plain(t), 20, w) * STACK.itemLine;
+      // A heading needs a line under it on the same page.
+      return { take: (fresh ? TABLE_HEAD : 0) + own, keep: isHead && items[i + 1] ? STACK.itemPad + STACK.itemLine : 0 };
+    };
+    let cur = sheets[sheets.length - 1];
+    const c = cost(cur);
+    if (c.take + c.keep > room && cur.inc.length) {
+      sheets.push((cur = { inc: [], exc: [], terms: [] }));
+      room = cap(SEC_LABEL) - cost(cur).take;
+    } else room -= c.take;
+    cur.inc.push(t);
+  });
+
+  const rows = termBlocks(termRows(scopeItems(p.d.scope.exc, T.exc)));
+  if (rows.length) {
+    const all = rows.reduce((t, r) => t + termRowH(r), 0);
+    let cur = sheets[sheets.length - 1];
+    const under = (cur.inc.length ? STACK.gap : 0) + TABLE_HEAD + 20;
+    // Under the scope only if they all fit there; else from a fresh page.
+    if (cur.inc.length && all + under > room) {
+      sheets.push((cur = { inc: [], exc: [], terms: [] }));
+      room = cap(SEC_LABEL);
+    }
+    room -= (cur.inc.length ? STACK.gap : 0) + TABLE_HEAD + 20;
+    rows.forEach((r, i) => {
+      const h = termRowH(r);
+      // A group's heading keeps its first clause with it.
+      const keep = "group" in r && rows[i + 1] ? termRowH(rows[i + 1]) : 0;
+      if (h + keep > room && cur.terms.length) {
+        sheets.push((cur = { inc: [], exc: [], terms: [] }));
+        room = cap(SEC_LABEL) - TABLE_HEAD - 20;
+      }
+      room -= h;
+      cur.terms.push(r);
+    });
+  }
+  let begun = { inc: false, exc: false };
+  return sheets.map((x) => {
+    const more = { ...begun };
+    begun = { inc: begun.inc || x.inc.length > 0, exc: begun.exc || x.terms.length > 0 };
+    return { kind: "scope" as const, inc: x.inc, exc: [], terms: x.terms, more };
+  });
+}
+
 function layoutBody(p: Proposal, id: PageId): Sheet[] {
   const d = p.d;
   switch (id) {
     case "scope": {
+      if (tradeOf(p.trade).scope.stacked) return sheetsOf(id, stackedScope(p));
       const colW = (CONTENT_W - 64) / 2 - 44;
       const itemH = (t: string) => 28 + Math.max(29, textLines(t, 20, colW) * 30);
       const first = cap(firstHead(d.scope.intro) + TABLE_HEAD);

@@ -2,7 +2,8 @@
 // The "/" editor for a multi-line builder field: paragraphs (Enter makes a
 // new one), and "/" for bullet or numbered lists; select text for bold or
 // italic. Stores HTML; older plain-text values open one paragraph per line.
-// `list` keeps it to one item per line (bullets on the page).
+// `list`: a field the page prints one item per line (a scope, its terms);
+// lines that print as headings show bold here too.
 
 import DocEditor from "@/components/workspace/DocEditor";
 import { sanitizeNotesHtml } from "@/lib/reports/richText";
@@ -35,7 +36,7 @@ export default function RichBox({
       <DocEditor
         variant={list ? "list" : "prose"}
         value={html}
-        placeholder={placeholder ?? (list ? "One per line" : "Type, or “/” for a list")}
+        placeholder={placeholder ?? (list ? "One per line, or “/” for a list" : "Type, or “/” for a list")}
         onChange={onChange}
       />
     </div>

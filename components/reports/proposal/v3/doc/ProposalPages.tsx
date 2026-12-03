@@ -12,7 +12,7 @@
 
 import type { CSSProperties, ReactNode } from "react";
 import { codeName, money, parseAmt, type Derived } from "@/lib/reports/proposal/v3/derive";
-import { FINDING_PHOTO_H, INSURANCE, MAX_POINTS, PROJECT_PHOTO_MIN, REPORT_PHOTO_H, RUN_STATS_H, SITE_MAP_H, contd, refsText, shownWhere, type GroupBlock, type Sheet, type SheetData } from "@/lib/reports/proposal/v3/layout";
+import { FINDING_PHOTO_H, INSURANCE, MAX_POINTS, PROJECT_PHOTO_MIN, REPORT_PHOTO_H, RUN_STATS_H, SITE_MAP_H, STACK, TERM_ROWS, contd, refsText, scopeHeading, shownWhere, type GroupBlock, type Sheet, type SheetData } from "@/lib/reports/proposal/v3/layout";
 import { RICH_CSS, richHtml, richItems } from "@/lib/reports/proposal/v3/rich";
 import { capFirst } from "@/lib/reports/richText";
 import { RemoveX, dragProps } from "@/components/reports/shared/builder/PhotoTools";
@@ -808,22 +808,142 @@ function Scope({ r, s }: PageProps) {
             color: inc ? NAVY : INK(0.65),
           }}
         >
-          <span style={{ width: 28, height: 28, borderRadius: 8, background: inc ? GREEN.bg : RED.bg, display: "inline-flex", alignItems: "center", justifyContent: "center", marginTop: 1 }}>
-            <svg width="18" height="18" viewBox="0 0 24 24">
-              <path d={inc ? "M12 4.9v14.2M4.9 12h14.2" : "M7 7l10 10M17 7 7 17"} stroke={inc ? GREEN.fg : RED.fg} strokeWidth="1.9" strokeLinecap="round" fill="none" />
-            </svg>
-          </span>
-          <Inline html={t} />
+          {/* A heading line prints as a heading, without the + or ×. */}
+          {scopeHeading(t) ? (
+            <span style={{ gridColumn: "1 / -1", fontWeight: 700, color: NAVY }}>
+              <Inline html={t} />
+            </span>
+          ) : (
+            <>
+              <span style={{ width: 28, height: 28, borderRadius: 8, background: inc ? GREEN.bg : RED.bg, display: "inline-flex", alignItems: "center", justifyContent: "center", marginTop: 1 }}>
+                <svg width="18" height="18" viewBox="0 0 24 24">
+                  <path d={inc ? "M12 4.9v14.2M4.9 12h14.2" : "M7 7l10 10M17 7 7 17"} stroke={inc ? GREEN.fg : RED.fg} strokeWidth="1.9" strokeLinecap="round" fill="none" />
+                </svg>
+              </span>
+              <Inline html={t} />
+            </>
+          )}
         </div>
       ))}
     </div>
   );
+  const T = tradeOf(r.p.trade).scope;
+  if (T.stacked) {
+    const inc = data?.inc ?? [];
+    const terms = data?.terms ?? [];
+    const carried = (key: "inc" | "exc") => !!data?.more?.[key];
+    const list = (key: "inc" | "exc", title: string, items: string[], top: number) =>
+      items.length > 0 && (
+        <div data-edit={`scope.${key}`} style={{ marginTop: top }}>
+          <div style={{ ...label, lineHeight: 1.7, paddingBottom: 14, borderBottom: `1px solid ${RULE_STRONG}` }}>
+            {carried(key) ? `${title}, continued` : title}
+          </div>
+          {items.map((t, i) =>
+            scopeHeading(t) ? (
+              <div
+                key={i}
+                style={{
+                  paddingTop: i ? STACK.headTop : STACK.headFirst,
+                  paddingBottom: STACK.headBottom,
+                  fontSize: "1.375rem",
+                  lineHeight: `${STACK.headLine}px`,
+                  fontWeight: 700,
+                  letterSpacing: "-0.02em",
+                  color: NAVY,
+                }}
+              >
+                <Inline html={t} />
+              </div>
+            ) : (
+              <div
+                key={i}
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: `${STACK.bullet}px minmax(0,1fr)`,
+                  paddingTop: STACK.itemPad,
+                  fontSize: "1.25rem",
+                  lineHeight: `${STACK.itemLine}px`,
+                  color: INK(0.72),
+                }}
+              >
+                <span style={{ width: 6, height: 6, borderRadius: "50%", background: INK(0.35), marginTop: 12 }} />
+                <Inline html={t} />
+              </div>
+            ),
+          )}
+        </div>
+      );
+    return (
+      <Sheet r={r} s={s}>
+        <Head r={r} s={s} title="Scope" intro={d.intro} edit="scope.intro" />
+        <div style={{ marginTop: flowTop(s) }}>
+          {list("inc", T.inc, inc, 0)}
+          {terms.length > 0 && (
+            // One column: each heading over its wording, as the Terms &
+            // conditions page; a group's heading as a section heading.
+            <div data-edit="scope.exc" style={{ marginTop: inc.length ? STACK.gap : 0 }}>
+              <div style={{ ...label, lineHeight: 1.7, paddingBottom: 14, borderBottom: `1px solid ${RULE_STRONG}`, marginBottom: 20 }}>
+                {T.exc}
+              </div>
+              {terms.map((t, i) =>
+                "group" in t ? (
+                  <div
+                    key={i}
+                    style={{
+                      paddingTop: TERM_ROWS.groupTop,
+                      paddingBottom: TERM_ROWS.groupBottom,
+                      fontSize: "1.375rem",
+                      lineHeight: `${TERM_ROWS.groupLine}px`,
+                      fontWeight: 700,
+                      letterSpacing: "-0.02em",
+                      color: NAVY,
+                    }}
+                  >
+                    <Inline html={t.group} />
+                  </div>
+                ) : (
+                  <div
+                    key={i}
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "repeat(2,minmax(0,1fr))",
+                      columnGap: TERM_ROWS.colGap,
+                      marginBottom: TERM_ROWS.gap,
+                      ...(t.after ? { borderTop: `1px solid ${RULE}`, paddingTop: TERM_ROWS.gap } : {}),
+                      fontSize: TERM_ROWS.px,
+                      lineHeight: `${TERM_ROWS.line}px`,
+                    }}
+                  >
+                    {t.pair.map((c, k) => (
+                      <div key={k}>
+                        {c.k && (
+                          <div style={{ fontWeight: 700, color: NAVY, marginBottom: TERM_ROWS.headGap }}>
+                            <Inline html={c.k.replace(/:\s*(<\/(b|strong)>)?\s*$/i, "$1")} />
+                          </div>
+                        )}
+                        {c.v.map((v, j) => (
+                          <div key={j} style={{ color: INK(0.65), marginTop: j ? TERM_ROWS.para : 0, textWrap: "pretty" }}>
+                            <Inline html={v} />
+                          </div>
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                ),
+              )}
+            </div>
+          )}
+        </div>
+        <Footer r={r} s={s} />
+      </Sheet>
+    );
+  }
   return (
     <Sheet r={r} s={s}>
       <Head r={r} s={s} title="Scope" intro={d.intro} edit="scope.intro" />
       <div style={{ display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: 64, marginTop: flowTop(s) }}>
-        {col(contd(s) ? "Included, continued" : "Included", data?.inc ?? [], true)}
-        {col(contd(s) ? "Not included, continued" : "Not included", data?.exc ?? [], false)}
+        {col(contd(s) ? `${T.inc}, continued` : T.inc, data?.inc ?? [], true)}
+        {col(contd(s) ? `${T.exc}, continued` : T.exc, data?.exc ?? [], false)}
       </div>
       <Footer r={r} s={s} />
     </Sheet>
