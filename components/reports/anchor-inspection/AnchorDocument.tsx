@@ -1141,12 +1141,13 @@ export default function AnchorDocument({
       {/* What else we can do and who to talk to, in place of a sales page. */}
       {model.ending && (
       <div className="ar-sheet" data-page="end">
-        <section className="ar-page">
+        {/* The same margin under the contact line as the Job overview's ending. */}
+        <section className="ar-page" style={{ paddingBottom: 96 }}>
           <ReportEnd
             images={assets.images}
             cards={ANCHOR_CLOSER_CARDS}
             href={quoteHref("Anchor inspection", model.certNumber ? `#${model.certNumber}` : "", model.site)}
-            style={{ flex: "1 1 auto", minHeight: 0, paddingBottom: 16 }}
+            style={{ flex: "1 1 auto", minHeight: 0 }}
           />
         </section>
       </div>
