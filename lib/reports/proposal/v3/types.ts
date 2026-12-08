@@ -102,6 +102,7 @@ export const asset = (file: string) => ASSET_DIR + file;
 
 export { BRANDS, TRADES, tradeOf, type Brand, type Trade } from "./trades";
 import { TRADES, type Brand, type Trade } from "./trades";
+import { OLD_WP_SCOPE_EXC, OLD_WP_SCOPE_INC, WP_SCOPE_EXC, WP_SCOPE_INC } from "./waterproofingScope";
 import { ALL_CODES } from "@/lib/reports/inspection/codes";
 
 /** Standard photo folders, available on every proposal alongside the
@@ -359,6 +360,16 @@ export function mergeDraft(saved: Proposal, fresh: Proposal): Proposal {
   for (const k of Object.keys(d) as (keyof ProposalSections)[]) {
     if (saved.d?.[k]) (d as unknown as Record<string, unknown>)[k] = { ...fresh.d[k], ...saved.d[k] };
   }
+  // Waterproofing drafts still on the earlier short default lists take the
+  // standard scope and terms.
+  if (saved.trade === "waterproofing" && saved.d?.scope) {
+    const sc = d.scope;
+    d.scope = {
+      ...sc,
+      inc: sc.inc === OLD_WP_SCOPE_INC ? WP_SCOPE_INC : sc.inc,
+      exc: sc.exc === OLD_WP_SCOPE_EXC ? WP_SCOPE_EXC : sc.exc,
+    };
+  }
   // Drafts from before the style switch were all report style.
   if (saved.d?.findings && !saved.d.findings.style)
     d.findings = { ...d.findings, style: saved.d.findings.items?.length ? "report" : "standard" };
@@ -530,16 +541,8 @@ export function defaultSections(trade: Trade, job: Job, stages: ProposalSections
     scope: {
       intro:
         "Exactly what your price covers. If we find something during the job that isn’t listed here, we stop, show you the evidence and price it in writing before any work goes ahead.",
-      inc: (W
-        ? [
-            "Full clean and preparation of all membrane areas",
-            "Crack repair and substrate preparation",
-            "Repair of every defect flagged in the site survey, by our own remedial team",
-            "Manufacturer-approved membrane system, coastal grade",
-            "Joint, penetration and upstand sealing",
-            "All access equipment for every stage of the programme",
-            "Full site clean-up and waste removal on completion",
-          ]
+      inc: W
+        ? WP_SCOPE_INC
         : [
             "Full pressure clean of all painted and rendered surfaces",
             "Crack injection and substrate repair",
@@ -547,23 +550,15 @@ export function defaultSections(trade: Trade, job: Job, stages: ProposalSections
             "Two-coat premium coating system, coastal grade",
             "All access equipment for every stage of the programme",
             "Full site clean-up and waste removal on completion",
-          ]
-      ).join("\n"),
-      exc: (W
-        ? [
-            "Internal works of any kind",
-            "Structural or engineering-certified remedial work",
-            "Tiling, screeds or finishes over the membrane, unless listed",
-            "Permit and council fees, if required for this site",
-            "Defects hidden at survey, priced and approved in writing before work proceeds",
-          ]
+          ].join("\n"),
+      exc: W
+        ? WP_SCOPE_EXC
         : [
             "Internal painting or works of any kind",
             "Structural or engineering-certified remedial work",
             "Permit and council fees, if required for this site",
             "Defects hidden at survey, priced and approved in writing before work proceeds",
-          ]
-      ).join("\n"),
+          ].join("\n"),
     },
     findings: {
       intro: `We inspected ${b} before writing a single line of this quote. What we found decides which defects need repair, which products will last, and which specialist teams go on site. Every defect shown is already priced, so there are no surprises.`,
