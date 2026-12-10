@@ -34,9 +34,10 @@ export interface InspectionPhoto {
   off?: boolean;
   /** Set by dragging in the builder: order within its zone and code. */
   order?: number;
-  /** The team fixed this defect during the inspection. */
-  fixed?: boolean;
-  /** With fixed: the photo taken after the fix, printed beside this one
+  /** The team fixed this defect during the inspection: for good, or a
+   *  temporary fix that still needs a permanent repair. */
+  fix?: "permanent" | "temporary";
+  /** With fix: the photo taken after the fix, printed beside this one
    *  instead of in its own place. */
   after?: string;
   /** Uploaded in the builder rather than imported from SimPRO — kept when

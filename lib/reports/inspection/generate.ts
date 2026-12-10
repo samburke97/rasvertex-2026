@@ -135,8 +135,8 @@ export interface ParsedPhoto {
   desc?: string;
   pos?: PhotoPos;
   order?: number;
-  /** Fixed on site during the inspection. */
-  fixed?: boolean;
+  /** Fixed on site during the inspection, for good or temporarily. */
+  fix?: "permanent" | "temporary";
   /** The photo after the fix, printed straight after this one. */
   afterId?: string;
 }
@@ -156,8 +156,9 @@ export interface PhotoView {
   /** What the card says when the builder leaves title / description blank. */
   autoName: string;
   autoNote: string;
-  /** Fixed on site: the defect photo, or the photo after the fix. */
-  fixed?: "fixed" | "after";
+  /** Fixed on site: the defect photo (for good or temporarily), or the
+   *  photo after the fix. */
+  fixed?: "permanent" | "temporary" | "after";
 }
 
 export type { SectionKey };
@@ -185,8 +186,10 @@ export interface SummaryRow {
   count: string;
   text: string;
   n: number;
-  /** Of n, how many were fixed on site. */
+  /** Of n, how many were fixed on site for good. */
   fixed: number;
+  /** Of n, how many had a temporary fix and still need a permanent repair. */
+  temporary: number;
 }
 
 export type Block = BlockBase &
@@ -371,7 +374,7 @@ export function buildModel(data: InspectionReportData): InspectionModel {
   let mapPhotoId: string | null = null;
   // Photos after a fix print beside the defect they fixed, not on their own.
   const byId = new Map(data.photos.map((p) => [p.id, p]));
-  const afterOf = (p: InspectionPhoto) => (p.fixed && p.after && byId.get(p.after) && !byId.get(p.after)!.off ? p.after : undefined);
+  const afterOf = (p: InspectionPhoto) => (p.fix && p.after && byId.get(p.after) && !byId.get(p.after)!.off ? p.after : undefined);
   const afterIds = new Set(data.photos.filter((p) => !p.off).map(afterOf).filter(Boolean));
   data.photos.forEach((photo, i) => {
     const label = photoLabel(photo);
@@ -394,7 +397,7 @@ export function buildModel(data: InspectionReportData): InspectionModel {
         desc: photo.desc && !notesIsEmpty(sanitizeNotesHtml(photo.desc)) ? photo.desc : undefined,
         pos: photo.pos,
         order: photo.order,
-        fixed: !!photo.fixed,
+        fix: photo.fix,
         afterId: afterOf(photo),
       });
     }
@@ -496,7 +499,7 @@ export function buildModel(data: InspectionReportData): InspectionModel {
       note: capFirst(p.desc ?? autoNote),
       autoName,
       autoNote,
-      fixed: p.fixed ? "fixed" : undefined,
+      fixed: p.fix,
     };
   };
   /** The photo after a fix: the defect's place, its own title and note. */
@@ -540,7 +543,8 @@ export function buildModel(data: InspectionReportData): InspectionModel {
     const cs = present.filter((c) => CODE_MAP[c].band === band);
     if (!cs.length) continue;
     const n = cs.reduce((t, c) => t + withCode(c).length, 0);
-    const nf = cs.reduce((t, c) => t + withCode(c).filter((p) => p.fixed).length, 0);
+    const nf = cs.reduce((t, c) => t + withCode(c).filter((p) => p.fix === "permanent").length, 0);
+    const nt = cs.reduce((t, c) => t + withCode(c).filter((p) => p.fix === "temporary").length, 0);
     const parts = cs.map((c, i) => {
       const nm = CODE_MAP[c].name;
       const z = zonesOf(c);
@@ -551,15 +555,18 @@ export function buildModel(data: InspectionReportData): InspectionModel {
       bg: BANDS[band].bg,
       fg: BANDS[band].fg,
       name: BANDS[band].name,
-      count: plural(n, "defect") + (nf ? ` · ${nf} fixed on site` : ""),
+      count: plural(n, "defect") + (nf ? ` · ${nf} fixed on site` : "") + (nt ? ` · ${nt} temporary ${nt === 1 ? "fix" : "fixes"}` : ""),
       text: T(`sum.${band}`, parts.join("; ") + ". " + BANDS[band].tail),
       n,
       fixed: nf,
+      temporary: nt,
     });
   }
   const nDef = sumRows.reduce((t, r) => t + r.n, 0);
   const nFixed = sumRows.reduce((t, r) => t + r.fixed, 0);
-  // Fixed on site: still recorded, but nothing left to act on.
+  const nTemp = sumRows.reduce((t, r) => t + r.temporary, 0);
+  // Fixed on site: still recorded, but nothing left to act on. A temporary
+  // fix still needs its permanent repair, so it stays in.
   const red = sumRows.find((r) => r.band === "red");
   const nRed = red ? red.n - red.fixed : 0;
   const zCount: Record<string, number> = {};
@@ -578,6 +585,7 @@ export function buildModel(data: InspectionReportData): InspectionModel {
       ? `We inspected ${plural(nZones, "zone")} and recorded ${plural(nDef, "defect")} across ${plural(present.length, "defect type")}. `
       : `We recorded ${plural(nDef, "defect")} across ${plural(present.length, "defect type")}. `) +
     (nFixed ? `${nFixed} ${nFixed === 1 ? "was" : "were"} fixed on site during the inspection. ` : "") +
+    (nTemp ? `${nTemp} ${nTemp === 1 ? "was" : "were"} temporarily fixed on site and still ${nTemp === 1 ? "needs a" : "need"} permanent repair${nTemp === 1 ? "" : "s"}. ` : "") +
     (nRed ? `${nRed} ${nRed === 1 ? "needs" : "need"} attention now. ` : "None need urgent attention. ") +
     (topZ.length ? "Most were found at " + andList(topZ) + "." : "");
 
@@ -893,7 +901,7 @@ export function buildModel(data: InspectionReportData): InspectionModel {
 
   // 07 Recommended works (its own sheets after the flow: worksPages)
   // A defect fixed everywhere on site needs no quote.
-  const items: WorkItem[] = present.filter((code) => withCode(code).some((p) => !p.fixed)).map((code) => ({
+  const items: WorkItem[] = present.filter((code) => withCode(code).some((p) => p.fix !== "permanent")).map((code) => ({
     chip: chip(code),
     name: T(`works.${code}.name`, CODE_MAP[code].work),
     why: T(`works.${code}.why`, CODE_MAP[code].why),
