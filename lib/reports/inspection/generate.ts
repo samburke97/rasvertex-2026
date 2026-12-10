@@ -135,6 +135,10 @@ export interface ParsedPhoto {
   desc?: string;
   pos?: PhotoPos;
   order?: number;
+  /** Fixed on site during the inspection. */
+  fixed?: boolean;
+  /** The photo after the fix, printed straight after this one. */
+  afterId?: string;
 }
 
 export interface PhotoView {
@@ -152,6 +156,8 @@ export interface PhotoView {
   /** What the card says when the builder leaves title / description blank. */
   autoName: string;
   autoNote: string;
+  /** Fixed on site: the defect photo, or the photo after the fix. */
+  fixed?: "fixed" | "after";
 }
 
 export type { SectionKey };
@@ -179,6 +185,8 @@ export interface SummaryRow {
   count: string;
   text: string;
   n: number;
+  /** Of n, how many were fixed on site. */
+  fixed: number;
 }
 
 export type Block = BlockBase &
@@ -207,7 +215,7 @@ export type Block = BlockBase &
     | { type: "ixRow"; zone: string; level: string; unit: string; chips: Chip[]; photos: string }
     | {
         type: "sum";
-        stats: { v: number; k: string }[];
+        stats: { v: string; k: string }[];
         rows: SummaryRow[];
         note: string;
       }
@@ -361,12 +369,16 @@ export function buildModel(data: InspectionReportData): InspectionModel {
   const parsed: ParsedPhoto[] = [];
   const warnings: InspectionModel["warnings"] = [];
   let mapPhotoId: string | null = null;
+  // Photos after a fix print beside the defect they fixed, not on their own.
+  const byId = new Map(data.photos.map((p) => [p.id, p]));
+  const afterOf = (p: InspectionPhoto) => (p.fixed && p.after && byId.get(p.after) && !byId.get(p.after)!.off ? p.after : undefined);
+  const afterIds = new Set(data.photos.filter((p) => !p.off).map(afterOf).filter(Boolean));
   data.photos.forEach((photo, i) => {
     const label = photoLabel(photo);
     const r = parseLabel(label, lib);
     if (r.kind === "map") {
       mapPhotoId ??= photo.id;
-    } else if (!photo.off) {
+    } else if (!photo.off && !afterIds.has(photo.id)) {
       if (r.ignored.length) warnings.push({ photo, label, ignored: r.ignored });
       parsed.push({
         id: photo.id,
@@ -382,6 +394,8 @@ export function buildModel(data: InspectionReportData): InspectionModel {
         desc: photo.desc && !notesIsEmpty(sanitizeNotesHtml(photo.desc)) ? photo.desc : undefined,
         pos: photo.pos,
         order: photo.order,
+        fixed: !!photo.fixed,
+        afterId: afterOf(photo),
       });
     }
   });
@@ -482,8 +496,30 @@ export function buildModel(data: InspectionReportData): InspectionModel {
       note: capFirst(p.desc ?? autoNote),
       autoName,
       autoNote,
+      fixed: p.fixed ? "fixed" : undefined,
     };
   };
+  /** The photo after a fix: the defect's place, its own title and note. */
+  const afterView = (p: ParsedPhoto, withZone: boolean): PhotoView => {
+    const a = byId.get(p.afterId!)!;
+    const desc = a.desc && !notesIsEmpty(sanitizeNotesHtml(a.desc)) ? a.desc : "";
+    return {
+      id: a.id,
+      num: pad(numOf.get(p) ?? 0),
+      chips: [],
+      gname: capFirst(a.title?.trim() || "After the fix"),
+      pos: a.pos,
+      where: placeOf(p, withZone),
+      note: capFirst(desc),
+      autoName: "After the fix",
+      autoNote: "",
+      fixed: "after",
+    };
+  };
+  /** A photo, then the photo after its fix if it has one. */
+  type Item = readonly [ParsedPhoto, string, boolean];
+  const withAfter = (p: ParsedPhoto, code: string): Item[] =>
+    p.afterId ? [[p, code, false], [p, code, true]] : [[p, code, false]];
 
   // Counts and generated copy
   const present = CODES.filter((c) => !c.system && parsed.some((p) => p.codes.includes(c.code))).map(
@@ -504,6 +540,7 @@ export function buildModel(data: InspectionReportData): InspectionModel {
     const cs = present.filter((c) => CODE_MAP[c].band === band);
     if (!cs.length) continue;
     const n = cs.reduce((t, c) => t + withCode(c).length, 0);
+    const nf = cs.reduce((t, c) => t + withCode(c).filter((p) => p.fixed).length, 0);
     const parts = cs.map((c, i) => {
       const nm = CODE_MAP[c].name;
       const z = zonesOf(c);
@@ -514,13 +551,17 @@ export function buildModel(data: InspectionReportData): InspectionModel {
       bg: BANDS[band].bg,
       fg: BANDS[band].fg,
       name: BANDS[band].name,
-      count: plural(n, "defect"),
+      count: plural(n, "defect") + (nf ? ` · ${nf} fixed on site` : ""),
       text: T(`sum.${band}`, parts.join("; ") + ". " + BANDS[band].tail),
       n,
+      fixed: nf,
     });
   }
   const nDef = sumRows.reduce((t, r) => t + r.n, 0);
-  const nRed = sumRows.find((r) => r.band === "red")?.n ?? 0;
+  const nFixed = sumRows.reduce((t, r) => t + r.fixed, 0);
+  // Fixed on site: still recorded, but nothing left to act on.
+  const red = sumRows.find((r) => r.band === "red");
+  const nRed = red ? red.n - red.fixed : 0;
   const zCount: Record<string, number> = {};
   for (const p of parsed) {
     const k = p.codes.filter((c) => !CODE_MAP[c].system).length;
@@ -536,6 +577,7 @@ export function buildModel(data: InspectionReportData): InspectionModel {
     (hasZones
       ? `We inspected ${plural(nZones, "zone")} and recorded ${plural(nDef, "defect")} across ${plural(present.length, "defect type")}. `
       : `We recorded ${plural(nDef, "defect")} across ${plural(present.length, "defect type")}. `) +
+    (nFixed ? `${nFixed} ${nFixed === 1 ? "was" : "were"} fixed on site during the inspection. ` : "") +
     (nRed ? `${nRed} ${nRed === 1 ? "needs" : "need"} attention now. ` : "None need urgent attention. ") +
     (topZ.length ? "Most were found at " + andList(topZ) + "." : "");
 
@@ -730,7 +772,7 @@ export function buildModel(data: InspectionReportData): InspectionModel {
     key: ch.zone || "ALL",
     title: zoneTitle(ch.zone) || (hasZones ? "Other areas" : ""),
     meta: [plural(ch.ps.length, "photo"), levelsTxt(ch.ps)].filter(Boolean).join(" · "),
-    items: ch.groups.flatMap((g) => g.ps.map((p) => [p, g.code] as const)),
+    items: ch.groups.flatMap((g) => g.ps.flatMap((p) => withAfter(p, g.code))),
     withZone: false,
   }));
   if (other.length) {
@@ -739,7 +781,7 @@ export function buildModel(data: InspectionReportData): InspectionModel {
       // On their own they just follow the Findings heading.
       title: chapters.length ? "Other items of note" : "",
       meta: plural(other.length, "photo") + " · Items that do not fit a defect code",
-      items: other.map((p) => [p, "OT"] as const),
+      items: other.flatMap((p) => withAfter(p, "OT")),
       withZone: true,
     });
   }
@@ -759,7 +801,7 @@ export function buildModel(data: InspectionReportData): InspectionModel {
       add({
         type: "row",
         key: `row-${ch.key}-${r}`,
-        photos: ch.items.slice(r, r + PER_ROW).map(([p, c]) => view(p, ch.withZone, c)),
+        photos: ch.items.slice(r, r + PER_ROW).map(([p, c, after]) => (after ? afterView(p, ch.withZone) : view(p, ch.withZone, c))),
         gap: r ? 48 : ch.title ? 40 : 56,
         est: 560,
         cont,
@@ -824,12 +866,13 @@ export function buildModel(data: InspectionReportData): InspectionModel {
       key: "sum",
       note: T("sum.note", lib.exclusions.join(" ")),
       rows: sumRows,
+      // The numbers are counted, and can be typed over in the builder.
       stats: [
         { v: nDef, k: "Defects recorded" },
         { v: nRed, k: "Need action now" },
         { v: present.length, k: "Defect types" },
         hasZones ? { v: nZones, k: "Zones inspected" } : { v: parsed.length, k: "Photos" },
-      ],
+      ].map((x, i) => ({ v: T(`sum.stat.${i}`, String(x.v)), k: x.k })),
       gap: 56,
       est: 330 + sumRows.length * 210,
     });
@@ -849,7 +892,8 @@ export function buildModel(data: InspectionReportData): InspectionModel {
   }
 
   // 07 Recommended works (its own sheets after the flow: worksPages)
-  const items: WorkItem[] = present.map((code) => ({
+  // A defect fixed everywhere on site needs no quote.
+  const items: WorkItem[] = present.filter((code) => withCode(code).some((p) => !p.fixed)).map((code) => ({
     chip: chip(code),
     name: T(`works.${code}.name`, CODE_MAP[code].work),
     why: T(`works.${code}.why`, CODE_MAP[code].why),

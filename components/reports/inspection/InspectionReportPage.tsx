@@ -120,7 +120,7 @@ function readBlobAsDataUrl(blob: Blob): Promise<string> {
 
 const CONTACT_OPTIONS = CONTACTS.map((c) => ({ value: c.name, label: c.name, detail: c.title || undefined }));
 
-type Kept = Pick<InspectionPhoto, "label" | "title" | "desc" | "pos" | "off" | "order">;
+type Kept = Pick<InspectionPhoto, "label" | "title" | "desc" | "pos" | "off" | "order" | "fixed" | "after">;
 
 type Sel = "cover" | SectionKey;
 const SECTION_ORDER: SectionKey[] = ["about", "map", "defects", "findings", "index", "summary", "plan", "works"];
@@ -235,8 +235,8 @@ export default function InspectionReportPage({ onBack }: Props) {
     // Labels, titles and descriptions typed here survive a re-import.
     const keep = new Map<string, Kept>(
       r.photos
-        .filter((p) => p.label != null || p.title != null || p.desc != null || p.pos != null || p.off || p.order != null)
-        .map((p) => [p.id, { label: p.label, title: p.title, desc: p.desc, pos: p.pos, off: p.off, order: p.order }]),
+        .filter((p) => p.label != null || p.title != null || p.desc != null || p.pos != null || p.off || p.order != null || p.fixed)
+        .map((p) => [p.id, { label: p.label, title: p.title, desc: p.desc, pos: p.pos, off: p.off, order: p.order, fixed: p.fixed, after: p.after }]),
     );
     if (folder != null) update((p) => ({ ...p, folder: f }));
     importPhotos(r.jobId, f, keep, r.source);
@@ -1152,6 +1152,7 @@ export default function InspectionReportPage({ onBack }: Props) {
                   index={photoViews.indexOf(editView)}
                   count={photoViews.length}
                   lib={lib}
+                  others={r!.photos.filter((p) => p.id !== editPhoto.id && !p.off)}
                   onBack={() => pickPhoto(null)}
                   onStep={(by) => pickPhoto(photoViews[photoViews.indexOf(editView) + by]?.id ?? editView.id, true)}
                   onChange={(patch) => setPhoto(editPhoto.id, patch)}
@@ -1331,6 +1332,10 @@ export default function InspectionReportPage({ onBack }: Props) {
                       <Field key={row.band} {...txt(`sum.${row.band}`, row.text)} label={row.name} multiline />
                     ))}
                     {sumBlock && <Field {...txt("sum.note", sumBlock.note)} label="Please note" multiline />}
+                    {sumBlock && <h2 className={styles.groupTitle}>Summary box</h2>}
+                    {sumBlock?.stats.map((s, i) => (
+                      <Field key={s.k} {...txt(`sum.stat.${i}`, s.v)} label={s.k} />
+                    ))}
                   </>
                 ) : (
                   <p className={styles.hint}>Hidden. Show it from the eye in the page list.</p>
@@ -1449,6 +1454,7 @@ function PhotoEditor({
   index,
   count,
   lib,
+  others,
   onBack,
   onStep,
   onChange,
@@ -1459,6 +1465,8 @@ function PhotoEditor({
   index: number;
   count: number;
   lib: Library;
+  /** The other photos on the page, to pick the one after a fix. */
+  others: InspectionPhoto[];
   onBack: () => void;
   onStep: (by: number) => void;
   onChange: (patch: Partial<Kept>) => void;
@@ -1591,6 +1599,24 @@ function PhotoEditor({
           onChange={(html) => onChange({ desc: notesIsEmpty(html) ? undefined : html })}
         />
       </div>
+      <ToggleRow
+        label="Fixed on site"
+        sub="The team fixed this during the inspection"
+        checked={!!photo.fixed}
+        onChange={(v) => onChange({ fixed: v || undefined, after: v ? photo.after : undefined })}
+      />
+      {photo.fixed && (
+        <div className={styles.field}>
+          <span className={styles.fieldLabel}>
+            Photo after the fix <InfoTip>Optional. It prints straight after this photo instead of in its own place.</InfoTip>
+          </span>
+          <AppleSelect
+            value={photo.after ?? ""}
+            options={[{ value: "", label: "None" }, ...others.map((o) => ({ value: o.id, label: photoLabel(o) }))]}
+            onChange={(v) => onChange({ after: v || undefined })}
+          />
+        </div>
+      )}
       <div className={styles.btnRow}>
         <button className={styles.smallBtn} onClick={onRemove}>
           Remove from page

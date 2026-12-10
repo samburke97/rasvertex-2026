@@ -38,7 +38,12 @@ const INSTRUCTIONS =
   "the person says otherwise. Ask who the salesperson and project manager are unless the person said. When a " +
   "contact person is mentioned, check simpro_find_contact first: use an exact match on that customer, ask " +
   "'Did you mean …?' for a close one, and ask which when several match. Before creating a customer, site or contact, search for it; if it " +
-  "already exists use it, and if it's new, offer to create it rather than leaving it out.";
+  "already exists use it, and if it's new, offer to create it rather than leaving it out. " +
+  "Supplier invoices: to scan team@rasvertex.com.au, search that mailbox with the Microsoft 365 connector for emails " +
+  "with attachments, pass their message IDs to invoices_seen, and for each new one read the PDF attachment and call " +
+  "invoices_submit once per email (is_invoice false for anything that isn't a supplier's tax invoice to us). " +
+  "invoices_submit does its own checks and receipts automatically, so no preview or confirm_code is needed; report " +
+  "what was receipted and what needs a person.";
 
 interface RpcMessage {
   jsonrpc?: string;

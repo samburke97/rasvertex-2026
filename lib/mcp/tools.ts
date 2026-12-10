@@ -2,7 +2,8 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // The tools the Claude connector offers. These are read-only; the ones that
 // create records are in ./actions.ts (jobs, quotes, notes) and ./clients.ts
-// (customers, sites, contacts) and appended to TOOLS at the bottom.
+// (customers, sites, contacts), with the supplier invoice tools in
+// ./invoices.ts, all appended to TOOLS at the bottom.
 //
 //   simpro_search_jobs / _quotes / _customers / _sites — quick text search
 //   simpro_find_contact — is this person already a contact? (typo-tolerant,
@@ -17,6 +18,7 @@
 import { simproRead, toText, like } from "./simpro";
 import { ACTIONS } from "./actions";
 import { CLIENT_ACTIONS } from "./clients";
+import { INVOICE_TOOLS } from "./invoices";
 import { findContacts } from "./contacts";
 
 type Args = Record<string, unknown>;
@@ -325,4 +327,5 @@ export const TOOLS: Tool[] = [
   },
   ...ACTIONS,
   ...CLIENT_ACTIONS,
+  ...INVOICE_TOOLS,
 ];

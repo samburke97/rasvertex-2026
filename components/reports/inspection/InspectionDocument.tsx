@@ -163,6 +163,7 @@ export const INSPECTION_CSS = `
 
 .ir-chip{display:inline-flex;align-items:center;justify-content:center;justify-self:start;flex-shrink:0;min-width:44px;height:28px;padding:0 8px;border-radius:8px;font-size:13px;font-weight:700;letter-spacing:.04em;line-height:1}
 .ir-chip--band{padding:0 10px;letter-spacing:.12em;text-transform:uppercase}
+.ir-chip--fixed{background:#e3f2e6;color:#2f6b3f}
 .ir-zone{display:inline-flex;align-items:center;justify-self:start;height:28px;padding:0 10px;border-radius:8px;background:var(--card-blue);font-size:17px;font-weight:700;line-height:1;white-space:nowrap}
 
 .ir-tbl-head{display:grid;gap:24px;padding-bottom:14px;border-bottom:1px solid var(--rule-head);font-size:13px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-45);line-height:1.3}
@@ -318,9 +319,12 @@ function Photo({ p, ctx }: { p: PhotoView; ctx: Ctx }) {
           {p.chips.map((c) => (
             <ChipView key={c.code} chip={c} />
           ))}
+          {p.fixed && (
+            <span className="ir-chip ir-chip--band ir-chip--fixed">{p.fixed === "after" ? "After the fix" : "Fixed on site"}</span>
+          )}
         </div>
         <span className="ir-photo__num">
-          {p.where} · Photo {p.num}
+          {p.where} · {p.fixed === "after" ? "After photo" : "Photo"} {p.num}
         </span>
       </div>
       {p.gname && <div className="ir-photo__name">{p.gname}</div>}
@@ -568,9 +572,11 @@ function BlockView({ b, ctx, ruled }: { b: Block; ctx: Ctx; ruled: boolean }): R
       return (
         <div>
           <div className="ir-stats">
-            {b.stats.map((s) => (
+            {b.stats.map((s, i) => (
               <div key={s.k} className="ir-stat">
-                <span className="ir-stat__v">{s.v}</span>
+                <span className="ir-stat__v" data-edit={`sum.stat.${i}`}>
+                  {s.v}
+                </span>
                 <span className="ir-label">{s.k}</span>
               </div>
             ))}

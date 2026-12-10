@@ -32,6 +32,7 @@ const CRON_PATHS = [
   "/api/checkin/sync",
   "/api/recertifications/notify-due-soon",
   "/api/caro/run",
+  "/api/invoices/summary",
 ];
 
 function isCron(req: NextRequest): boolean {

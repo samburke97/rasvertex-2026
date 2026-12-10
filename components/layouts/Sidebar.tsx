@@ -51,6 +51,15 @@ export const NAV_ITEMS: SidebarItem[] = [
     ),
   },
   {
+    href: "/invoices",
+    label: "Invoices",
+    svgIcon: (
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none">
+        <path d="M6 3h9l4 4v13.5a.5.5 0 01-.5.5h-12a.5.5 0 01-.5-.5V3.5a.5.5 0 01.5-.5zM14.5 3v4.5H19M9 12h6M9 16h6M9 8h2.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    ),
+  },
+  {
     href: "/crm",
     label: "CRM",
     svgIcon: (
