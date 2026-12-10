@@ -37,6 +37,8 @@ export interface InspectionPhoto {
   /** The team fixed this defect during the inspection: for good, or a
    *  temporary fix that still needs a permanent repair. */
   fix?: "permanent" | "temporary";
+  /** Earlier drafts: true meant fixed on site (read through fixOf). */
+  fixed?: boolean;
   /** With fix: the photo taken after the fix, printed beside this one
    *  instead of in its own place. */
   after?: string;
@@ -250,6 +252,11 @@ export function isInspectionData(x: unknown): x is InspectionReportData {
 //   D10 L2 SH LF - awning fixed through VJ cladding, flexes under load
 //   S3 L4 U402 CD - breezeway coating breaking down
 //   MAP / Aerial  (the site plan — common misspellings like "areil" count)
+
+/** How a photo's defect was fixed on site, if it was. */
+export function fixOf(p: InspectionPhoto): InspectionPhoto["fix"] {
+  return p.fix ?? (p.fixed ? "permanent" : undefined);
+}
 
 /** The label a photo carries: the tech's in-app edit, else its filename. */
 export function photoLabel(p: InspectionPhoto): string {

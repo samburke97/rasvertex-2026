@@ -64,6 +64,7 @@ import {
   settingsOf,
   composeLabel,
   photoLabel,
+  fixOf,
   parseLabel,
   reportImages,
   CONTACTS,
@@ -120,7 +121,7 @@ function readBlobAsDataUrl(blob: Blob): Promise<string> {
 
 const CONTACT_OPTIONS = CONTACTS.map((c) => ({ value: c.name, label: c.name, detail: c.title || undefined }));
 
-type Kept = Pick<InspectionPhoto, "label" | "title" | "desc" | "pos" | "off" | "order" | "fix" | "after">;
+type Kept = Pick<InspectionPhoto, "label" | "title" | "desc" | "pos" | "off" | "order" | "fix" | "fixed" | "after">;
 
 type Sel = "cover" | SectionKey;
 const SECTION_ORDER: SectionKey[] = ["about", "map", "defects", "findings", "index", "summary", "plan", "works"];
@@ -235,8 +236,8 @@ export default function InspectionReportPage({ onBack }: Props) {
     // Labels, titles and descriptions typed here survive a re-import.
     const keep = new Map<string, Kept>(
       r.photos
-        .filter((p) => p.label != null || p.title != null || p.desc != null || p.pos != null || p.off || p.order != null || p.fix)
-        .map((p) => [p.id, { label: p.label, title: p.title, desc: p.desc, pos: p.pos, off: p.off, order: p.order, fix: p.fix, after: p.after }]),
+        .filter((p) => p.label != null || p.title != null || p.desc != null || p.pos != null || p.off || p.order != null || p.fix || p.fixed)
+        .map((p) => [p.id, { label: p.label, title: p.title, desc: p.desc, pos: p.pos, off: p.off, order: p.order, fix: p.fix, fixed: p.fixed, after: p.after }]),
     );
     if (folder != null) update((p) => ({ ...p, folder: f }));
     importPhotos(r.jobId, f, keep, r.source);
@@ -1602,16 +1603,16 @@ function PhotoEditor({
       <ToggleRow
         label="Fixed on site"
         sub="The team fixed this for good during the inspection"
-        checked={photo.fix === "permanent"}
-        onChange={(v) => onChange({ fix: v ? "permanent" : undefined, after: v ? photo.after : undefined })}
+        checked={fixOf(photo) === "permanent"}
+        onChange={(v) => onChange({ fix: v ? "permanent" : undefined, fixed: undefined, after: v ? photo.after : undefined })}
       />
       <ToggleRow
         label="Temporary fix"
         sub="Made safe on site; still needs a permanent repair"
-        checked={photo.fix === "temporary"}
-        onChange={(v) => onChange({ fix: v ? "temporary" : undefined, after: v ? photo.after : undefined })}
+        checked={fixOf(photo) === "temporary"}
+        onChange={(v) => onChange({ fix: v ? "temporary" : undefined, fixed: undefined, after: v ? photo.after : undefined })}
       />
-      {photo.fix && (
+      {fixOf(photo) && (
         <div className={styles.field}>
           <span className={styles.fieldLabel}>
             Photo after the fix <InfoTip>Optional. It prints straight after this photo instead of in its own place.</InfoTip>

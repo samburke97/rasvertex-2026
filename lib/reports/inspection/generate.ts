@@ -35,6 +35,7 @@ import {
   SITE_MAP_ID,
   choiceId,
   contactFor,
+  fixOf,
   libraryOf,
   parseLabel,
   photoLabel,
@@ -374,7 +375,7 @@ export function buildModel(data: InspectionReportData): InspectionModel {
   let mapPhotoId: string | null = null;
   // Photos after a fix print beside the defect they fixed, not on their own.
   const byId = new Map(data.photos.map((p) => [p.id, p]));
-  const afterOf = (p: InspectionPhoto) => (p.fix && p.after && byId.get(p.after) && !byId.get(p.after)!.off ? p.after : undefined);
+  const afterOf = (p: InspectionPhoto) => (fixOf(p) && p.after && byId.get(p.after) && !byId.get(p.after)!.off ? p.after : undefined);
   const afterIds = new Set(data.photos.filter((p) => !p.off).map(afterOf).filter(Boolean));
   data.photos.forEach((photo, i) => {
     const label = photoLabel(photo);
@@ -397,7 +398,7 @@ export function buildModel(data: InspectionReportData): InspectionModel {
         desc: photo.desc && !notesIsEmpty(sanitizeNotesHtml(photo.desc)) ? photo.desc : undefined,
         pos: photo.pos,
         order: photo.order,
-        fix: photo.fix,
+        fix: fixOf(photo),
         afterId: afterOf(photo),
       });
     }

@@ -115,7 +115,11 @@ async function buildPDF(report: InspectionReportData): Promise<Buffer> {
   const shown = new Set<string>();
   if (model.coverPhotoId) shown.add(model.coverPhotoId);
   if (model.mapPhotoId) shown.add(model.mapPhotoId);
-  model.parsed.forEach((p) => shown.add(p.id));
+  // A photo after a fix prints beside its defect photo, so it's fetched too.
+  model.parsed.forEach((p) => {
+    shown.add(p.id);
+    if (p.afterId) shown.add(p.afterId);
+  });
   const resolve = createImageResolver();
   const resolved = new Map<string, string>();
   await Promise.all(
