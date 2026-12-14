@@ -10,8 +10,10 @@
 // Stateless Streamable HTTP: each POST carries one JSON-RPC message (or a
 // batch) and gets a plain JSON answer. Tools live in lib/mcp/tools.ts; all
 // read except the create tools (lib/mcp/actions.ts: jobs, quotes, notes;
-// lib/mcp/clients.ts: customers, sites, contacts),
-// which preview first and create only on a confirmed second call.
+// lib/mcp/clients.ts: customers, sites, contacts) and the schedule changes
+// (lib/mcp/schedule.ts: book, move, remove) and simpro_change (any other
+// create, edit or delete, lib/mcp/change.ts), which preview first and change
+// SimPRO only on a confirmed second call.
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { NextRequest, NextResponse } from "next/server";
@@ -39,6 +41,20 @@ const INSTRUCTIONS =
   "contact person is mentioned, check simpro_find_contact first: use an exact match on that customer, ask " +
   "'Did you mean …?' for a close one, and ask which when several match. Before creating a customer, site or contact, search for it; if it " +
   "already exists use it, and if it's new, offer to create it rather than leaving it out. " +
+  "Schedule: for requests like 'move Adam Taylor to the waterproofing job at Caprice', work out who, which job, " +
+  "which cost centre and which day(s) from what the person said. Find the person by name; find the job with " +
+  "simpro_search_jobs (site names, customers and suburbs in SimPRO may not match how people say them, so if " +
+  "what you find differs, e.g. a different suburb, say what you found and ask). Prefer open jobs; if several fit, " +
+  "list them and ask. Use simpro_job_cost_centres and ask which cost centre when there is more than one, unless " +
+  "the person named it (e.g. 'the waterproofing'). When no day is given, ask (offer today or their next booking); " +
+  "when moving, look up their bookings with simpro_schedule_view and, if several could be meant, ask which. Then " +
+  "preview with simpro_schedule_move, _book or _remove, show it, and confirm only after they say yes. Mention any " +
+  "clash the preview warns about. For several days, preview each change and confirm them together only if the " +
+  "person agrees to all. " +
+  "For any other change (purchase orders, locking a booking, a job's stage, quote lines and so on) use " +
+  "simpro_change: read a similar existing record first to copy its field shapes, preview, explain the change in " +
+  "plain words, and confirm each change separately. If it refuses an area (setup, staff records, customer " +
+  "invoices, payments, deleting whole records), tell the person it's done in SimPRO. " +
   "Supplier invoices: to scan team@rasvertex.com.au, search that mailbox with the Microsoft 365 connector for emails " +
   "with attachments, pass their message IDs to invoices_seen, and for each new one read the PDF attachment and call " +
   "invoices_submit once per email (is_invoice false for anything that isn't a supplier's tax invoice to us). " +

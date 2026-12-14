@@ -2,9 +2,11 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // SimPRO access for the Claude connector (app/api/mcp/route.ts).
 //
-// simproRead is a GET under /api/v1.0/companies/0. simproCreate is the only
-// write: a POST that makes a new record (used by the job and note tools in
-// lib/mcp/actions.ts). Nothing here updates or deletes. The connector uses
+// simproRead is a GET under /api/v1.0/companies/0. simproCreate is a POST
+// that makes a new record (the job, note and schedule tools). simproDelete
+// removes a record (schedule bookings). simproSend is any POST, PATCH or
+// DELETE, for simpro_change (lib/mcp/change.ts), and simproAllowed reads
+// which methods a path takes. The connector uses
 // MCP_SIMPRO_ACCESS_TOKEN when set and falls back to SIMPRO_ACCESS_TOKEN;
 // the create tools need a key with write access.
 // ─────────────────────────────────────────────────────────────────────────────
@@ -106,6 +108,67 @@ export async function simproCreate<T = Record<string, unknown>>(path: string, bo
     throw new Error(`SimPRO HTTP ${res!.status} creating ${bare}${text ? `: ${text.slice(0, 800)}` : ""}`);
   }
   return (await res!.json().catch(() => ({}))) as T;
+}
+
+/** DELETE a record under the company path (a schedule booking). */
+export async function simproDelete(path: string): Promise<void> {
+  if (!BASE || !TOKEN) throw new Error("SimPRO configuration missing — check env vars");
+  const bare = normalisePath(path);
+  let res: Response | undefined;
+  for (let i = 1; i <= 3; i++) {
+    res = await fetchWithTimeout(`${BASE}${COMPANY}${bare}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${TOKEN}`, Accept: "application/json" },
+      cache: "no-store",
+    }, 20_000);
+    if (res.status !== 429) break;
+    await new Promise((r) => setTimeout(r, 1000 * 2 ** (i - 1)));
+  }
+  if (!res!.ok) {
+    const text = await res!.text().catch(() => "");
+    throw new Error(`SimPRO HTTP ${res!.status} deleting ${bare}${text ? `: ${text.slice(0, 800)}` : ""}`);
+  }
+}
+
+/** Which methods SimPRO allows on a path (its OPTIONS answer). */
+export async function simproAllowed(path: string): Promise<string[]> {
+  if (!BASE || !TOKEN) throw new Error("SimPRO configuration missing — check env vars");
+  const bare = normalisePath(path);
+  const res = await fetchWithTimeout(`${BASE}${COMPANY}${bare}`, {
+    method: "OPTIONS",
+    headers: { Authorization: `Bearer ${TOKEN}` },
+    cache: "no-store",
+  }, 20_000);
+  if (!res.ok) throw new Error(`SimPRO HTTP ${res.status} for ${bare}: not a path it knows`);
+  return (res.headers.get("allow") ?? "").split(",").map((m) => m.trim().toUpperCase()).filter(Boolean);
+}
+
+/** A POST, PATCH or DELETE; returns SimPRO's answer (empty for most PATCH and DELETE). */
+export async function simproSend(method: "POST" | "PATCH" | "DELETE", path: string, body?: unknown): Promise<unknown> {
+  if (!BASE || !TOKEN) throw new Error("SimPRO configuration missing — check env vars");
+  const bare = normalisePath(path);
+  let res: Response | undefined;
+  for (let i = 1; i <= 3; i++) {
+    res = await fetchWithTimeout(`${BASE}${COMPANY}${bare}`, {
+      method,
+      headers: { Authorization: `Bearer ${TOKEN}`, Accept: "application/json", "Content-Type": "application/json" },
+      body: method === "DELETE" ? undefined : JSON.stringify(body ?? {}),
+      cache: "no-store",
+    }, 20_000);
+    // Only a rate limit is retried: SimPRO turned it away, so nothing changed.
+    if (res.status !== 429) break;
+    await new Promise((r) => setTimeout(r, 1000 * 2 ** (i - 1)));
+  }
+  if (!res!.ok) {
+    const text = await res!.text().catch(() => "");
+    throw new Error(`SimPRO HTTP ${res!.status} on ${method} ${bare}${text ? `: ${text.slice(0, 800)}` : ""}`);
+  }
+  const text = await res!.text().catch(() => "");
+  try {
+    return text ? JSON.parse(text) : {};
+  } catch {
+    return { response: text.slice(0, 2000) };
+  }
 }
 
 /** JSON for a tool result, cut short (with a note) when it is very long. */

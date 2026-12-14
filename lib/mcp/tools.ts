@@ -2,8 +2,10 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // The tools the Claude connector offers. These are read-only; the ones that
 // create records are in ./actions.ts (jobs, quotes, notes) and ./clients.ts
-// (customers, sites, contacts), with the supplier invoice tools in
-// ./invoices.ts, all appended to TOOLS at the bottom.
+// (customers, sites, contacts), with the schedule tools in ./schedule.ts,
+// simpro_change (any other create, edit or delete) in ./change.ts and the
+// supplier invoice tools in ./invoices.ts, all appended to TOOLS at the
+// bottom.
 //
 //   simpro_search_jobs / _quotes / _customers / _sites — quick text search
 //   simpro_find_contact — is this person already a contact? (typo-tolerant,
@@ -19,6 +21,8 @@ import { simproRead, toText, like } from "./simpro";
 import { ACTIONS } from "./actions";
 import { CLIENT_ACTIONS } from "./clients";
 import { INVOICE_TOOLS } from "./invoices";
+import { SCHEDULE_TOOLS } from "./schedule";
+import { CHANGE_TOOLS } from "./change";
 import { findContacts } from "./contacts";
 
 type Args = Record<string, unknown>;
@@ -58,8 +62,9 @@ async function merged(asks: Promise<{ data: unknown }>[], limit: number) {
 }
 
 const GUIDE = `SimPRO REST API v1.0 — how to query it with simpro_query
-(paths are relative to /api/v1.0/companies/0; simpro_query only reads — creating
- jobs, quotes and notes goes through the simpro_create_* and simpro_add_note tools)
+(paths are relative to /api/v1.0/companies/0; simpro_query only reads. Changes go
+ through the dedicated tools, or simpro_change for anything else: POST to a list
+ path to create, PATCH or DELETE one record's path)
 
 LIST ENDPOINTS (end with a slash)
   /jobs/                      jobs (Stage: Pending, Progress, Complete, Invoiced, Archived)
@@ -75,6 +80,9 @@ LIST ENDPOINTS (end with a slash)
   /contractors/               contractors
   /catalogs/                  catalogue items
   /prebuilds/                 prebuilds (standard price lists)
+  /vendorOrders/              purchase orders (/vendorOrders/{id}/catalogs/ their items,
+                              /vendorOrders/{id}/receipts/ their receipts)
+  /vendors/                   suppliers
 
 SINGLE RECORDS AND CHILDREN
   /jobs/{id}                  one job (also /quotes/{id}, /sites/{id}, /invoices/{id},
@@ -327,5 +335,7 @@ export const TOOLS: Tool[] = [
   },
   ...ACTIONS,
   ...CLIENT_ACTIONS,
+  ...SCHEDULE_TOOLS,
+  ...CHANGE_TOOLS,
   ...INVOICE_TOOLS,
 ];

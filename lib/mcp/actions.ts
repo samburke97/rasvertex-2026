@@ -126,15 +126,17 @@ export async function customerName(customerId: number): Promise<string> {
   }
 }
 
-export function previewText(summary: Record<string, unknown>, code: string, warnings: string[]) {
+/** The first step's answer: what will happen, and the code to confirm it with.
+ *  "create" for the create tools, "change" for edits, moves and deletes. */
+export function previewText(summary: Record<string, unknown>, code: string, warnings: string[], kind: "create" | "change" = "create") {
   return toText({
-    status: "PREVIEW — nothing has been created yet",
-    will_create: summary,
+    status: kind === "create" ? "PREVIEW — nothing has been created yet" : "PREVIEW — nothing has changed yet",
+    [kind === "create" ? "will_create" : "will_do"]: summary,
     warnings: warnings.length ? warnings : undefined,
     confirm_code: code,
     next_step:
-      "Show the person these details (and any warnings) and ask them to confirm. Only if they say yes, " +
-      "call this tool again with exactly the same details plus confirm_code. If they change anything, " +
+      "Show the person these details in plain words (and any warnings) and ask them to confirm. Only if they say " +
+      "yes, call this tool again with exactly the same details plus confirm_code. If they change anything, " +
       "call again without confirm_code to get a new preview.",
   });
 }
@@ -324,15 +326,15 @@ async function staff(d: { salesperson: string; project_manager: string }) {
   return { sp: sp!, pm: pm! };
 }
 
-/** A staff member by name, for salesperson / project manager. */
-async function employee(name: string): Promise<{ ID: number; Name: string } | null> {
+/** A staff member by name: the one match, or an error listing the candidates. */
+export async function employee(name: string): Promise<{ ID: number; Name: string } | null> {
   if (!name) return null;
   const rows = ((await simproRead("/employees/", { Name: like(name), columns: "ID,Name", pageSize: 20 })).data ??
     []) as { ID: number; Name: string }[];
   const exact = rows.filter((r) => r.Name.toLowerCase() === name.toLowerCase());
   if (exact.length === 1) return exact[0];
   if (rows.length === 1) return rows[0];
-  if (!rows.length) throw new Error(`No staff member matching "${name}"`);
+  if (!rows.length) throw new Error(`No staff member matching "${name}". Ask the person who they meant.`);
   throw new Error(`"${name}" matches several staff: ${rows.map((r) => r.Name).join(", ")}. Ask which one.`);
 }
 
