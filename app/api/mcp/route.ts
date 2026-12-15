@@ -9,8 +9,9 @@
 //
 // Stateless Streamable HTTP: each POST carries one JSON-RPC message (or a
 // batch) and gets a plain JSON answer. Tools live in lib/mcp/tools.ts; all
-// read except the create tools (lib/mcp/actions.ts: jobs, quotes, notes;
-// lib/mcp/clients.ts: customers, sites, contacts) and the schedule changes
+// read except the create tools (lib/mcp/actions.ts: jobs, quotes,
+// maintenance plans, notes; lib/mcp/clients.ts: customers, sites, contacts;
+// lib/mcp/orders.ts: purchase orders) and the schedule changes
 // (lib/mcp/schedule.ts: book, move, remove) and simpro_change (any other
 // create, edit or delete, lib/mcp/change.ts), which preview first and change
 // SimPRO only on a confirmed second call.
@@ -51,7 +52,13 @@ const INSTRUCTIONS =
   "preview with simpro_schedule_move, _book or _remove, show it, and confirm only after they say yes. Mention any " +
   "clash the preview warns about. For several days, preview each change and confirm them together only if the " +
   "person agrees to all. " +
-  "For any other change (purchase orders, locking a booking, a job's stage, quote lines and so on) use " +
+  "Purchase orders: use simpro_create_po. Work out the supplier, the job and its cost centre (ask which when there " +
+  "are several), and either catalogue items (ask which when an item matches several) or a description and amount " +
+  "for things like hire. To add items to an existing PO pass po_id. " +
+  "Maintenance plans are SimPRO recurring jobs: simpro_maintenance_plans to see them (by site, customer or next run " +
+  "date), simpro_create_maintenance_plan to set one up (ask how often and when it starts if not said), and " +
+  "simpro_change PATCH /recurringJobs/{id} to change one. " +
+  "For any other change (locking a booking, a job's stage, quote lines and so on) use " +
   "simpro_change: read a similar existing record first to copy its field shapes, preview, explain the change in " +
   "plain words, and confirm each change separately. If it refuses an area (setup, staff records, customer " +
   "invoices, payments, deleting whole records), tell the person it's done in SimPRO. " +

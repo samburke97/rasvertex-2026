@@ -54,7 +54,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME = /^([01]?\d|2[0-3]):[0-5]\d$/;
 
 /** Today on the Sunshine Coast. */
-const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Australia/Brisbane" });
+export const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Australia/Brisbane" });
 
 const addDays = (d: string, n: number) => {
   const t = new Date(d + "T00:00:00Z");
@@ -109,7 +109,7 @@ async function costCentres(jobId: number): Promise<CostCentre[]> {
   return out;
 }
 
-async function jobHead(jobId: number) {
+export async function jobHead(jobId: number) {
   const j = (await simproRead(`/jobs/${jobId}`, { columns: "ID,Name,Stage,Site,Customer" }).catch(() => null))?.data as
     | { ID: number; Name?: string; Stage?: string; Site?: { Name?: string }; Customer?: { CompanyName?: string } }
     | undefined;
@@ -117,10 +117,10 @@ async function jobHead(jobId: number) {
   return { job: j.ID, name: str(j.Name), stage: str(j.Stage), site: str(j.Site?.Name), customer: str(j.Customer?.CompanyName) };
 }
 
-/** The cost centre to book on: the one given, else the job's only one. */
-async function pickCentre(jobId: number, ccId: number): Promise<CostCentre> {
+/** A job cost centre (for a booking or a PO): the one given, else the job's only one. */
+export async function pickCentre(jobId: number, ccId: number): Promise<CostCentre> {
   const all = await costCentres(jobId);
-  if (!all.length) throw new Error(`Job ${jobId} has no cost centres to book on.`);
+  if (!all.length) throw new Error(`Job ${jobId} has no cost centres.`);
   if (ccId) {
     const hit = all.find((c) => c.cost_centre_id === ccId);
     if (!hit) throw new Error(`Cost centre ${ccId} isn't on job ${jobId}. Its cost centres: ${all.map((c) => `${c.name} (${c.cost_centre_id})`).join(", ")}.`);

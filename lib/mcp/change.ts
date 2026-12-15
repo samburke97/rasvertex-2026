@@ -1,8 +1,8 @@
 // lib/mcp/change.ts
 // ─────────────────────────────────────────────────────────────────────────────
 // simpro_change: any create, edit or delete SimPRO's API allows, for the
-// requests the dedicated tools don't cover (a purchase order, locking a
-// booking, a job's stage, a line on a quote…).
+// requests the dedicated tools don't cover (editing a PO or a maintenance
+// plan, locking a booking, a job's stage, a line on a quote…).
 //
 // Same two steps as the other write tools: the first call checks the path
 // takes that method (SimPRO's OPTIONS answer), shows the record as it is now
@@ -50,9 +50,9 @@ export const CHANGE_TOOLS: Tool[] = [
     readOnly: false,
     description:
       "Make any other change in RAS-VERTEX's live SimPRO through its API: create (POST), edit (PATCH) or delete (DELETE) " +
-      "a record or a child record, e.g. a purchase order (/vendorOrders/), lines on a PO, a job's stage, a booking's " +
-      "lock, a quote's lines. Use the dedicated tools when one fits (jobs, quotes, notes, customers, sites, contacts, " +
-      "schedule). Before building a body, fetch an existing record of the same kind with simpro_query (display=all) " +
+      "a record or a child record, e.g. a PO's details, a job's stage, a booking's lock, a quote's lines, a " +
+      "maintenance plan's dates or frequency (/recurringJobs/{id}). Use the dedicated tools when one fits (jobs, " +
+      "quotes, maintenance plans, purchase orders, notes, customers, sites, contacts, schedule). Before building a body, fetch an existing record of the same kind with simpro_query (display=all) " +
       "and copy its field names and shapes; for a link to another record send its ID. Two steps: call without " +
       "confirm_code for a preview (it checks SimPRO takes that method on that path and shows the record as it is " +
       "now), show it to the person in plain words, and only after they confirm call again with the same method, path " +

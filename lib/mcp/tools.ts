@@ -1,8 +1,9 @@
 // lib/mcp/tools.ts
 // ─────────────────────────────────────────────────────────────────────────────
 // The tools the Claude connector offers. These are read-only; the ones that
-// create records are in ./actions.ts (jobs, quotes, notes) and ./clients.ts
-// (customers, sites, contacts), with the schedule tools in ./schedule.ts,
+// create records are in ./actions.ts (jobs, quotes, maintenance plans,
+// notes), ./clients.ts (customers, sites, contacts) and ./orders.ts
+// (purchase orders), with the schedule tools in ./schedule.ts,
 // simpro_change (any other create, edit or delete) in ./change.ts and the
 // supplier invoice tools in ./invoices.ts, all appended to TOOLS at the
 // bottom.
@@ -11,6 +12,8 @@
 //   simpro_find_contact — is this person already a contact? (typo-tolerant,
 //                       with the customers and sites each belongs to)
 //   simpro_get_record — one job, quote, customer, site, invoice or employee
+//   simpro_maintenance_plans — maintenance plans (recurring jobs): by site,
+//                       customer or when they next run
 //   simpro_query      — any SimPRO GET with filters, for questions the
 //                       search tools don't cover (Claude builds the query
 //                       from simpro_api_guide)
@@ -23,6 +26,7 @@ import { CLIENT_ACTIONS } from "./clients";
 import { INVOICE_TOOLS } from "./invoices";
 import { SCHEDULE_TOOLS } from "./schedule";
 import { CHANGE_TOOLS } from "./change";
+import { ORDER_TOOLS } from "./orders";
 import { findContacts } from "./contacts";
 
 type Args = Record<string, unknown>;
@@ -83,6 +87,10 @@ LIST ENDPOINTS (end with a slash)
   /vendorOrders/              purchase orders (/vendorOrders/{id}/catalogs/ their items,
                               /vendorOrders/{id}/receipts/ their receipts)
   /vendors/                   suppliers
+  /recurringJobs/             maintenance plans (recurring jobs): RecurringStartDate,
+                              NextRecurringDate, RecurringFrequency (week|month|year),
+                              RecurringQuantity (every N). Lines under
+                              /recurringJobs/{id}/sections/{sid}/costCenters/{cid}/
 
 SINGLE RECORDS AND CHILDREN
   /jobs/{id}                  one job (also /quotes/{id}, /sites/{id}, /invoices/{id},
@@ -327,6 +335,62 @@ export const TOOLS: Tool[] = [
     },
   },
   {
+    name: "simpro_maintenance_plans",
+    description:
+      "RAS-VERTEX's maintenance plans (SimPRO recurring jobs): what's set up at a site or for a customer, how often " +
+      "each runs and when it next runs. Filter by site or customer name, or by next run date (e.g. what's due next month).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Optional: part of a site or customer name" },
+        due_from: { type: "string", description: "Optional: next run on or after this date (YYYY-MM-DD)" },
+        due_to: { type: "string", description: "Optional: next run on or before this date (YYYY-MM-DD)" },
+        limit: { type: "number", description: "Max results (default 50, max 250)" },
+      },
+    },
+    run: async (a) => {
+      const q = str(a.query);
+      const from = str(a.due_from);
+      const to = str(a.due_to);
+      const limit = int(a.limit, 50, 250);
+      const when =
+        from && to ? `between(${from},${to})` : from ? `ge(${from})` : to ? `le(${to})` : undefined;
+      const base = {
+        ...(when ? { NextRecurringDate: when } : {}),
+        columns: "ID,Name,Site,Customer,RecurringFrequency,RecurringQuantity,RecurringStartDate,NextRecurringDate,Total",
+        orderby: "NextRecurringDate",
+        pageSize: limit,
+      };
+      const asks = q
+        ? [
+            simproRead("/recurringJobs/", { ...base, "Site.Name": like(q) }),
+            simproRead("/recurringJobs/", { ...base, "Customer.CompanyName": like(q) }),
+            simproRead("/recurringJobs/", { ...base, Name: like(q) }),
+          ]
+        : [simproRead("/recurringJobs/", base)];
+      const plans = (await merged(asks, limit)).map((r) => {
+        const site = r.Site as { ID?: number; Name?: string } | undefined;
+        const customer = r.Customer as { ID?: number; CompanyName?: string; GivenName?: string; FamilyName?: string } | undefined;
+        const total = r.Total as { ExTax?: number } | undefined;
+        const n = Number(r.RecurringQuantity) || 1;
+        return {
+          plan_id: r.ID,
+          name: str(r.Name),
+          site: site ? `${str(site.Name)} (${site.ID})` : undefined,
+          customer: customer
+            ? `${str(customer.CompanyName) || `${str(customer.GivenName)} ${str(customer.FamilyName)}`.trim()} (${customer.ID})`
+            : undefined,
+          repeats: `every ${n === 1 ? "" : `${n} `}${str(r.RecurringFrequency)}${n === 1 ? "" : "s"}`,
+          started: str(r.RecurringStartDate),
+          next_run: str(r.NextRecurringDate),
+          total_ex_gst: total?.ExTax,
+        };
+      });
+      plans.sort((x, y) => x.next_run.localeCompare(y.next_run));
+      return toText({ count: plans.length, plans });
+    },
+  },
+  {
     name: "simpro_api_guide",
     description:
       "How to query RAS-VERTEX's SimPRO with simpro_query: endpoints, filter syntax (contains, in, ge/le, between), columns, sorting and paging.",
@@ -335,6 +399,7 @@ export const TOOLS: Tool[] = [
   },
   ...ACTIONS,
   ...CLIENT_ACTIONS,
+  ...ORDER_TOOLS,
   ...SCHEDULE_TOOLS,
   ...CHANGE_TOOLS,
   ...INVOICE_TOOLS,

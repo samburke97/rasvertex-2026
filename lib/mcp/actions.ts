@@ -4,6 +4,8 @@
 //
 //   simpro_create_job   — a new job for an existing customer and site
 //   simpro_create_quote — a new quote
+//   simpro_create_maintenance_plan — a SimPRO recurring job (every N weeks,
+//                         months or years from a start date), priced the same
 //
 // Both need a salesperson and a project manager (asked for, never assumed;
 // they can be the same person) and get a due date 14 days out by default.
@@ -19,13 +21,14 @@
 // same details) creates anything. The code is an HMAC of the details, so
 // it can't be skipped or reused for different ones.
 //
-// Nothing here updates or deletes. Every create, and every failed one, is
+// Nothing here updates or deletes, apart from setting a new plan's next run
+// date (SimPRO won't take it on create). Every create, and every failed one, is
 // written to the mcp_actions table.
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { createHmac } from "crypto";
 import { neon } from "@neondatabase/serverless";
-import { like, simproCreate, simproRead, toText } from "./simpro";
+import { like, simproCreate, simproRead, simproSend, toText } from "./simpro";
 import type { Tool } from "./tools";
 
 type Args = Record<string, unknown>;
@@ -681,6 +684,149 @@ export const ACTIONS: Tool[] = [
         error: problems.length ? problems.join(" | ") : undefined,
       });
       return finished("quote", quoteId, problems, total, tagged);
+    },
+  },
+  {
+    name: "simpro_create_maintenance_plan",
+    readOnly: false,
+    description:
+      "Set up a maintenance plan (a SimPRO recurring job) in RAS-VERTEX's live SimPRO for an existing customer and " +
+      "site: e.g. an annual anchor recertification, a building wash every 6 months, gutter cleans every 3 months. It " +
+      "runs from start_date every `every` weeks, months or years, priced like a job. Two steps: call without " +
+      "confirm_code for a preview, show it to the person, and only after they confirm call again with exactly the " +
+      "same details plus confirm_code. Find customer_id and site_id first; never guess them. To change or pause an " +
+      "existing plan use simpro_change (PATCH /recurringJobs/{id}); to see plans use simpro_maintenance_plans. " +
+      STAFF_HELP + " " + PRICING_HELP,
+    inputSchema: {
+      type: "object",
+      properties: {
+        ...Object.fromEntries(Object.entries(COMMON_PROPS).filter(([k]) => k !== "due_date")),
+        ...STAFF_PROPS,
+        name: { type: "string", description: "Short name, e.g. 'Annual anchor test & recertification'" },
+        start_date: { type: "string", description: "First run, YYYY-MM-DD" },
+        frequency: { type: "string", enum: ["week", "month", "year"] },
+        every: { type: "number", description: "How many weeks/months/years between runs. Default 1 (e.g. 6 with month = every 6 months)" },
+      },
+      required: ["customer_id", "site_id", "name", "start_date", "frequency", "salesperson", "project_manager"],
+    },
+    run: async (a: Args) => {
+      // A plan has run dates, not a due date.
+      const { due_date, ...base } = baseDetails(a);
+      void due_date;
+      const details = {
+        ...base,
+        ...staffNames(a),
+        start_date: str(a.start_date),
+        frequency: str(a.frequency).toLowerCase().replace(/s$/, ""),
+        every: a.every === undefined || a.every === "" ? 1 : Number(a.every),
+      };
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(details.start_date)) throw new Error("start_date must be YYYY-MM-DD");
+      if (!["week", "month", "year"].includes(details.frequency)) throw new Error("frequency must be week, month or year");
+      if (!Number.isInteger(details.every) || details.every < 1 || details.every > 52) throw new Error("every must be a whole number from 1");
+      const plural = `${details.every === 1 ? "" : `${details.every} `}${details.frequency}${details.every === 1 ? "" : "s"}`;
+      const code = codeFor("simpro_create_maintenance_plan", details);
+      const given = str(a.confirm_code);
+
+      if (given !== code) {
+        const [who, { sp, pm }, price, contacts] = await Promise.all([
+          customerAndSite(details.customer_id, details.site_id),
+          staff(details),
+          pricePreview(details.cost_centres),
+          contactsPreview(details),
+        ]);
+        const warnings: string[] = [...contacts.warnings];
+        if (given) warnings.push("The confirm_code didn't match these details, so this is a fresh preview.");
+        if (price.warning) warnings.push(price.warning);
+        if (!details.cost_centres.length) warnings.push("No price lines: each job it makes will start at $0.");
+        if (details.start_date < new Date(Date.now() + 10 * 3600_000).toISOString().slice(0, 10)) {
+          warnings.push(`The start date ${details.start_date} is in the past, so SimPRO may create the first job straight away.`);
+        }
+        const same = rowsOf(
+          await simproRead("/recurringJobs/", {
+            "Site.ID": details.site_id,
+            columns: "ID,Name,RecurringFrequency,RecurringQuantity,NextRecurringDate",
+            pageSize: 20,
+          }).catch(() => null),
+        );
+        if (same.length) {
+          warnings.push(
+            "This site already has maintenance plan(s): " +
+              same.map((r) => `${r.ID} ${str(r.Name)} (every ${r.RecurringQuantity} ${r.RecurringFrequency}, next ${str(r.NextRecurringDate)})`).join("; ") +
+              ". Check this isn't a duplicate.",
+          );
+        }
+        return previewText(
+          {
+            record: "MAINTENANCE PLAN (SimPRO recurring job)",
+            ...who,
+            name: details.name,
+            description: details.description || "(none)",
+            order_no: details.order_no || "(none)",
+            type: details.type,
+            first_run: details.start_date,
+            repeats: `every ${plural}`,
+            salesperson: sp.Name,
+            project_manager: pm.Name,
+            customer_contact: contacts.customer_contact,
+            site_contact: contacts.site_contact,
+            ...(Object.keys(details.extra_fields).length ? { other_fields: details.extra_fields } : {}),
+            ...priced(price),
+            note_added: TAG,
+          },
+          code,
+          warnings,
+        );
+      }
+
+      const { sp, pm } = await staff(details);
+      let planId = 0;
+      try {
+        const plan = await simproCreate<{ ID: number }>("/recurringJobs/", {
+          Customer: details.customer_id,
+          Site: details.site_id,
+          Type: details.type,
+          Name: details.name,
+          RecurringStartDate: details.start_date,
+          RecurringFrequency: details.frequency,
+          RecurringQuantity: details.every,
+          Salesperson: sp.ID,
+          ProjectManager: pm.ID,
+          ...(details.description ? { Description: html(details.description) } : {}),
+          ...(details.order_no ? { OrderNo: details.order_no } : {}),
+          ...contactFields(details),
+          ...details.extra_fields,
+        });
+        if (!plan?.ID) throw new Error("SimPRO didn't return the new plan's ID");
+        planId = plan.ID;
+      } catch (err) {
+        const e = rejected("maintenance plan", err);
+        await log("simpro_create_maintenance_plan", details, { ok: false, error: e.message });
+        throw e;
+      }
+      // SimPRO sets a new plan's next run to today whatever the start date
+      // (and won't take it on create), so it's set straight after.
+      const problems: string[] = [];
+      await simproSend("PATCH", `/recurringJobs/${planId}`, { NextRecurringDate: details.start_date }).catch((e) =>
+        problems.push(`Couldn't set the next run date to ${details.start_date}, so SimPRO shows today: ${explain(e)}. Fix it in SimPRO.`),
+      );
+      problems.push(...(await addLines(`/recurringJobs/${planId}`, details.cost_centres)));
+      const tagged = await tag(`/recurringJobs/${planId}`);
+      const total = await totalOf(`/recurringJobs/${planId}`);
+      await log("simpro_create_maintenance_plan", details, {
+        ok: !problems.length,
+        record: planId,
+        error: problems.length ? problems.join(" | ") : undefined,
+      });
+      return toText({
+        status: problems.length ? "PLAN CREATED, BUT SOME PARTS FAILED — do not create it again" : "PLAN CREATED",
+        plan_id: planId,
+        first_run: details.start_date,
+        repeats: `every ${plural}`,
+        total_ex_gst: total?.ExTax != null ? aud(total.ExTax) : undefined,
+        total_inc_gst: total?.IncTax != null ? aud(total.IncTax) : undefined,
+        problems: problems.length ? problems : undefined,
+        tagged_with_note: tagged,
+      });
     },
   },
   {
